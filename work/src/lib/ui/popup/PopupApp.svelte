@@ -8,7 +8,7 @@
 	import MediaPreview from './MediaPreview.svelte'
 	import ConflictDialog from './ConflictDialog.svelte'
 	import type { ActiveInput, Draft, Snapshot } from '../../model/types'
-	import { t } from '../i18n'
+	import { currentLocale, onLocaleChange, t } from '../i18n'
 
 	let snapshot = $state<Snapshot | null>(null)
 	let tabId = $state<number | null>(null)
@@ -28,6 +28,11 @@
 	let seenSent = $state('')
 	let refreshSeq = 0
 	let lastAutoApplySig = ''
+	let uiLocale = $state(currentLocale())
+
+	$effect(() => {
+		document.documentElement.lang = uiLocale
+	})
 
 	function draftImageIds(draft: Draft | null | undefined): string[] {
 		const input = draft?.input
@@ -470,7 +475,13 @@
 			void refresh()
 		}
 		chrome.storage.onChanged.addListener(listener)
-		return () => chrome.storage.onChanged.removeListener(listener)
+		const unsubscribeLocale = onLocaleChange(() => {
+			uiLocale = currentLocale()
+		})
+		return () => {
+			chrome.storage.onChanged.removeListener(listener)
+			unsubscribeLocale()
+		}
 	})
 
 	const result = $derived(snapshot?.draft?.result)
@@ -588,325 +599,327 @@
 	})
 </script>
 
-<div class="fs-popup">
-	<header class="fs-popup-header">
-		<div class="fs-brand">
-			<img src="/brand/Fact-Spreader_Logo_RGB-Haken.svg" alt="" />
-			<span>Fact Spreader</span>
-		</div>
-		<Button variant="link" testid="popup-options-btn" onclick={() => void openOptions()}
-			>{t('ui.settings')}</Button
-		>
-	</header>
+{#key uiLocale}
+	<div class="fs-popup">
+		<header class="fs-popup-header">
+			<div class="fs-brand">
+				<img src="/brand/Fact-Spreader_Logo_RGB-Haken.svg" alt="" />
+				<span>Fact Spreader</span>
+			</div>
+			<Button variant="link" testid="popup-options-btn" onclick={() => void openOptions()}
+				>{t('ui.settings')}</Button
+			>
+		</header>
 
-	<main class="fs-popup-main">
-		{#if notice}
-			{#if noticeInfo}
-				<p class="fs-info" role="status" data-testid="popup-notice">{notice}</p>
-			{:else}
-				<p class="fs-error" role="alert">{t('error.' + notice)}</p>
+		<main class="fs-popup-main">
+			{#if notice}
+				{#if noticeInfo}
+					<p class="fs-info" role="status" data-testid="popup-notice">{notice}</p>
+				{:else}
+					<p class="fs-error" role="alert">{t('error.' + notice)}</p>
+				{/if}
 			{/if}
-		{/if}
 
-		{#if active && active.tabId !== tabId}
-			<section class="fs-card" data-testid="other-tab-banner">
-				<p>{t('popup.running')}</p>
-				<div style="display:flex;gap:8px;flex-wrap:wrap">
-					<Button variant="secondary" testid="other-tab-view" onclick={() => void viewRunningTab()}
-						>{t('conflict.goToTab')}</Button
-					>
-					<Button variant="secondary" testid="other-tab-cancel" onclick={() => void cancel()}
-						>{t('common.cancel')}</Button
-					>
-				</div>
-			</section>
-		{/if}
+			{#if active && active.tabId !== tabId}
+				<section class="fs-card" data-testid="other-tab-banner">
+					<p>{t('popup.running')}</p>
+					<div style="display:flex;gap:8px;flex-wrap:wrap">
+						<Button variant="secondary" testid="other-tab-view" onclick={() => void viewRunningTab()}
+							>{t('conflict.goToTab')}</Button
+						>
+						<Button variant="secondary" testid="other-tab-cancel" onclick={() => void cancel()}
+							>{t('common.cancel')}</Button
+						>
+					</div>
+				</section>
+			{/if}
 
-		{#if pending}
-			<ConflictDialog
-				{pending}
-				onaccept={() => void resolvePending('accept')}
-				ondiscard={() => void resolvePending('discard')}
-				onappend={pending.role === 'context' ? () => void resolvePending('append') : undefined}
-			/>
-		{/if}
+			{#if pending}
+				<ConflictDialog
+					{pending}
+					onaccept={() => void resolvePending('accept')}
+					ondiscard={() => void resolvePending('discard')}
+					onappend={pending.role === 'context' ? () => void resolvePending('append') : undefined}
+				/>
+			{/if}
 
-		{#if showRunConflict && active}
-			<dialog open class="fs-card" aria-label="Prüfung läuft" data-testid="run-conflict-dialog">
-				<h2 style="font-size:20px">{t('conflict.runTitle')}</h2>
-				<div style="display:flex;gap:8px;flex-wrap:wrap">
-					<Button
-						variant="danger"
-						testid="run-conflict-restart"
-						onclick={() => void confirmRunCancel()}>{t('conflict.runRestart')}</Button
-					>
+			{#if showRunConflict && active}
+				<dialog open class="fs-card" aria-label="Prüfung läuft" data-testid="run-conflict-dialog">
+					<h2 style="font-size:20px">{t('conflict.runTitle')}</h2>
+					<div style="display:flex;gap:8px;flex-wrap:wrap">
+						<Button
+							variant="danger"
+							testid="run-conflict-restart"
+							onclick={() => void confirmRunCancel()}>{t('conflict.runRestart')}</Button
+						>
+						<Button
+							variant="secondary"
+							testid="run-conflict-view"
+							onclick={() => void viewRunningTab()}>{t('conflict.runView')}</Button
+						>
+						<Button
+							variant="ghost"
+							testid="run-conflict-cancel"
+							onclick={() => (showRunConflict = false)}>{t('common.cancel')}</Button
+						>
+					</div>
+				</dialog>
+			{/if}
+
+			{#if showSelectionOffer && selection}
+				<div class="fs-card fs-selection-offer" data-testid="selection-offer-box">
+					<span class="fs-muted fs-selection-offer-text">
+						{#if selection.text.trim()}{t('selection.preview', {
+								text: selection.text.trim().slice(0, 80),
+							})}{/if}
+						{#if selection.imageSrcs?.length}
+							{#if selection.text.trim()}<br />{/if}{t('selection.imagesCount', {
+								count: selection.imageSrcs.length,
+							})}
+						{/if}
+					</span>
 					<Button
 						variant="secondary"
-						testid="run-conflict-view"
-						onclick={() => void viewRunningTab()}>{t('conflict.runView')}</Button
-					>
-					<Button
-						variant="ghost"
-						testid="run-conflict-cancel"
-						onclick={() => (showRunConflict = false)}>{t('common.cancel')}</Button
+						testid="use-selection-btn"
+						onclick={() => void acceptSelection()}>{t('selection.takeOver')}</Button
 					>
 				</div>
-			</dialog>
-		{/if}
-
-		{#if showSelectionOffer && selection}
-			<div class="fs-card fs-selection-offer" data-testid="selection-offer-box">
-				<span class="fs-muted fs-selection-offer-text">
-					{#if selection.text.trim()}{t('selection.preview', {
-							text: selection.text.trim().slice(0, 80),
-						})}{/if}
-					{#if selection.imageSrcs?.length}
-						{#if selection.text.trim()}<br />{/if}{t('selection.imagesCount', {
-							count: selection.imageSrcs.length,
-						})}
-					{/if}
-				</span>
-				<Button
-					variant="secondary"
-					testid="use-selection-btn"
-					onclick={() => void acceptSelection()}>{t('selection.takeOver')}</Button
-				>
-			</div>
-		{/if}
-
-		{#if snapshot?.draft?.input?.sourceUrl}
-			<SourceLine sourceUrl={snapshot.draft.input.sourceUrl} />
-		{/if}
-
-		{#if hasPageSelection}
-			<div class="fs-switch-row" data-testid="popup-mode-switch">
-				<button
-					type="button"
-					class={activeMode === 'selection' ? 'fs-switch-label active' : 'fs-switch-label'}
-					aria-pressed={activeMode === 'selection'}
-					disabled={isActiveHere}
-					data-testid="popup-mode-page"
-					onclick={() => void setActiveInput('selection')}>{t('popup.modePage')}</button
-				>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={activeMode === 'manual'}
-					aria-label={t('popup.modePage') + ' / ' + t('popup.modeManual')}
-					class={activeMode === 'manual' ? 'fs-switch-track on' : 'fs-switch-track'}
-					disabled={isActiveHere}
-					data-testid="popup-mode-toggle"
-					onclick={() => void setActiveInput(activeMode === 'selection' ? 'manual' : 'selection')}
-				>
-					<span class="fs-switch-thumb"></span>
-				</button>
-				<button
-					type="button"
-					class={activeMode === 'manual' ? 'fs-switch-label active' : 'fs-switch-label'}
-					aria-pressed={activeMode === 'manual'}
-					disabled={isActiveHere}
-					data-testid="popup-mode-manual"
-					onclick={() => void setActiveInput('manual')}>{t('popup.modeManual')}</button
-				>
-			</div>
-		{/if}
-
-		{#if activeMode === 'selection' && hasPageSelection}
-			<section class="fs-card fs-page-selection" data-testid="popup-page-selection">
-				<h2 class="fs-page-title">{t('popup.pageSelectionTitle')}</h2>
-				<div class="fs-ordered-parts" data-testid="popup-selection-content">
-					{#each displayParts as part, i (i)}
-						{#if part.type === 'text'}
-							<p class="fs-page-text" data-testid="popup-page-text">{part.value}</p>
-						{:else}
-							<div class="fs-part-img" data-testid="popup-media-preview">
-								<img src={part.value} alt={t('media.imageAlt')} />
-							</div>
-						{/if}
-					{/each}
-				</div>
-				{#if imageSkipped}
-					<p class="fs-image-skipped" data-testid="popup-image-skipped">
-						{t('popup.imageSkipped')}
-					</p>
-				{:else}
-					<p class="fs-muted" data-testid="popup-send-info">
-						{hasImages
-							? draftText.trim()
-								? t('popup.sendBoth')
-								: t('popup.sendImageOnly')
-							: t('popup.sendTextOnly')}
-					</p>
-				{/if}
-			</section>
-		{:else}
-			{#if snapshot?.draft?.input.kind === 'video'}
-				<MediaPreview kind="video" />
 			{/if}
-			<Textarea
-				label={hasImages ? t('popup.manualInputLabel') : t('popup.inputLabel')}
-				testid="popup-input"
-				bind:value={text}
-				disabled={isActiveHere}
-				oninput={onInput}
-				placeholder={t('popup.placeholder')}
-				hint={hasImages ? t('popup.sendManualOnly') : ''}
-			/>
-		{/if}
 
-		<details class="fs-context-details" bind:open={contextOpen} data-testid="popup-context-details">
-			<summary class="fs-context-summary">
-				<span class="fs-context-summary-label">{t('popup.contextLabel')}</span>
-				<span class="fs-muted" data-testid="popup-context-count">{contextSummaryMeta}</span>
-			</summary>
-			<div class="fs-context-body">
-				<Textarea
-					ariaLabel={t('popup.contextLabel')}
-					testid="popup-context"
-					bind:value={contextText}
-					disabled={isActiveHere}
-					oninput={onContextInput}
-					placeholder={t('popup.contextPlaceholder')}
-					rows={2}
-				/>
-				{#if contextIds.length > 0}
-					<div class="fs-context-images" data-testid="popup-context-images">
-						{#each contextIds as id (id)}
-							<div class="fs-context-image-item" data-testid="popup-context-image">
-								{#if contextMediaById[id]}
-									<img src={contextMediaById[id]} alt={t('media.imageAlt')} />
-								{/if}
-								<button
-									type="button"
-									class="fs-context-image-remove"
-									aria-label={t('common.remove')}
-									title={t('common.remove')}
-									disabled={isActiveHere}
-									data-testid="popup-context-image-remove"
-									onclick={() => void removeContextImage(id)}>×</button
-								>
-							</div>
+			{#if snapshot?.draft?.input?.sourceUrl}
+				<SourceLine sourceUrl={snapshot.draft.input.sourceUrl} />
+			{/if}
+
+			{#if hasPageSelection}
+				<div class="fs-switch-row" data-testid="popup-mode-switch">
+					<button
+						type="button"
+						class={activeMode === 'selection' ? 'fs-switch-label active' : 'fs-switch-label'}
+						aria-pressed={activeMode === 'selection'}
+						disabled={isActiveHere}
+						data-testid="popup-mode-page"
+						onclick={() => void setActiveInput('selection')}>{t('popup.modePage')}</button
+					>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={activeMode === 'manual'}
+						aria-label={t('popup.modePage') + ' / ' + t('popup.modeManual')}
+						class={activeMode === 'manual' ? 'fs-switch-track on' : 'fs-switch-track'}
+						disabled={isActiveHere}
+						data-testid="popup-mode-toggle"
+						onclick={() => void setActiveInput(activeMode === 'selection' ? 'manual' : 'selection')}
+					>
+						<span class="fs-switch-thumb"></span>
+					</button>
+					<button
+						type="button"
+						class={activeMode === 'manual' ? 'fs-switch-label active' : 'fs-switch-label'}
+						aria-pressed={activeMode === 'manual'}
+						disabled={isActiveHere}
+						data-testid="popup-mode-manual"
+						onclick={() => void setActiveInput('manual')}>{t('popup.modeManual')}</button
+					>
+				</div>
+			{/if}
+
+			{#if activeMode === 'selection' && hasPageSelection}
+				<section class="fs-card fs-page-selection" data-testid="popup-page-selection">
+					<h2 class="fs-page-title">{t('popup.pageSelectionTitle')}</h2>
+					<div class="fs-ordered-parts" data-testid="popup-selection-content">
+						{#each displayParts as part, i (i)}
+							{#if part.type === 'text'}
+								<p class="fs-page-text" data-testid="popup-page-text">{part.value}</p>
+							{:else}
+								<div class="fs-part-img" data-testid="popup-media-preview">
+									<img src={part.value} alt={t('media.imageAlt')} />
+								</div>
+							{/if}
 						{/each}
 					</div>
-				{/if}
-				{#if contextImagesSkipped}
-					<p class="fs-image-skipped" data-testid="popup-context-image-skipped">
-						{t('popup.contextImageSkipped')}
-					</p>
-				{/if}
-				<div class="fs-context-actions">
-					<Button
-						variant="ghost"
-						testid="popup-context-regionpick-btn"
-						disabled={isActiveHere}
-						onclick={() => void pickContextRegion()}>{t('popup.contextPickRegion')}</Button
-					>
-					<Button
-						variant="ghost"
-						testid="popup-context-imagepick-btn"
-						disabled={isActiveHere || contextIds.length >= 4}
-						onclick={() => void pickContextImage()}>{t('popup.contextPickImage')}</Button
-					>
-				</div>
-			</div>
-		</details>
-
-		<label class={isActiveHere ? 'fs-thinking-toggle disabled' : 'fs-thinking-toggle'}>
-			<input
-				type="checkbox"
-				data-testid="popup-thinking-toggle"
-				checked={thinking}
-				disabled={isActiveHere}
-				onchange={(event) => void setThinking(event.currentTarget.checked)}
-			/>
-			<span>{t('popup.thinking')}</span>
-		</label>
-
-		<div class={isActiveHere ? 'fs-wordcount disabled' : 'fs-wordcount'}>
-			<div class="fs-wordcount-head">
-				<label class="fs-wordcount-label" for="popup-word-count">{t('popup.answerLength')}</label>
-				<span class="fs-wordcount-value" data-testid="popup-word-count-value"
-					>{t('popup.wordsCount', { count: wordCount })}</span
-				>
-			</div>
-			<input
-				id="popup-word-count"
-				class="fs-wordcount-slider"
-				data-testid="popup-word-count-slider"
-				type="range"
-				min="10"
-				max="200"
-				step="1"
-				value={wordCount}
-				disabled={isActiveHere}
-				oninput={(event) => {
-					wordCountDirty = true
-					wordCount = Number(event.currentTarget.value)
-				}}
-				onchange={() => void saveWordCount()}
-			/>
-		</div>
-
-		<div class="fs-popup-actions">
-			{#if isActiveHere}
-				<Button variant="secondary" testid="popup-cancel-btn" onclick={() => void cancel()}
-					>{t('common.cancel')}</Button
-				>
+					{#if imageSkipped}
+						<p class="fs-image-skipped" data-testid="popup-image-skipped">
+							{t('popup.imageSkipped')}
+						</p>
+					{:else}
+						<p class="fs-muted" data-testid="popup-send-info">
+							{hasImages
+								? draftText.trim()
+									? t('popup.sendBoth')
+									: t('popup.sendImageOnly')
+								: t('popup.sendTextOnly')}
+						</p>
+					{/if}
+				</section>
 			{:else}
-				<Button testid="popup-check-btn" onclick={() => void requestStart()}
-					>{t('popup.check')}</Button
-				>
-				<Button variant="ghost" testid="popup-reset-btn" onclick={() => void reset()}
-					>{t('common.reset')}</Button
-				>
-				<Button variant="ghost" testid="popup-imagepick-btn" onclick={() => void pickImage()}
-					>{t('popup.pickImage')}</Button
-				>
+				{#if snapshot?.draft?.input.kind === 'video'}
+					<MediaPreview kind="video" />
+				{/if}
+				<Textarea
+					label={hasImages ? t('popup.manualInputLabel') : t('popup.inputLabel')}
+					testid="popup-input"
+					bind:value={text}
+					disabled={isActiveHere}
+					oninput={onInput}
+					placeholder={t('popup.placeholder')}
+					hint={hasImages ? t('popup.sendManualOnly') : ''}
+				/>
 			{/if}
-		</div>
 
-		{#if result}
-			<section aria-label={t('popup.result')}>
-				<div class="fs-popup-statusrow">
-					<StatusBadge
-						text={t('state.' + result.state)}
-						tone={result.state === 'ERROR' ? 'error' : 'neutral'}
+			<details class="fs-context-details" bind:open={contextOpen} data-testid="popup-context-details">
+				<summary class="fs-context-summary">
+					<span class="fs-context-summary-label">{t('popup.contextLabel')}</span>
+					<span class="fs-muted" data-testid="popup-context-count">{contextSummaryMeta}</span>
+				</summary>
+				<div class="fs-context-body">
+					<Textarea
+						ariaLabel={t('popup.contextLabel')}
+						testid="popup-context"
+						bind:value={contextText}
+						disabled={isActiveHere}
+						oninput={onContextInput}
+						placeholder={t('popup.contextPlaceholder')}
+						rows={2}
 					/>
-					<span class="fs-muted fs-status-meta">{result.endpointTitle} · {result.model}</span>
+					{#if contextIds.length > 0}
+						<div class="fs-context-images" data-testid="popup-context-images">
+							{#each contextIds as id (id)}
+								<div class="fs-context-image-item" data-testid="popup-context-image">
+									{#if contextMediaById[id]}
+										<img src={contextMediaById[id]} alt={t('media.imageAlt')} />
+									{/if}
+									<button
+										type="button"
+										class="fs-context-image-remove"
+										aria-label={t('common.remove')}
+										title={t('common.remove')}
+										disabled={isActiveHere}
+										data-testid="popup-context-image-remove"
+										onclick={() => void removeContextImage(id)}>×</button
+									>
+								</div>
+							{/each}
+						</div>
+					{/if}
+					{#if contextImagesSkipped}
+						<p class="fs-image-skipped" data-testid="popup-context-image-skipped">
+							{t('popup.contextImageSkipped')}
+						</p>
+					{/if}
+					<div class="fs-context-actions">
+						<Button
+							variant="ghost"
+							testid="popup-context-regionpick-btn"
+							disabled={isActiveHere}
+							onclick={() => void pickContextRegion()}>{t('popup.contextPickRegion')}</Button
+						>
+						<Button
+							variant="ghost"
+							testid="popup-context-imagepick-btn"
+							disabled={isActiveHere || contextIds.length >= 4}
+							onclick={() => void pickContextImage()}>{t('popup.contextPickImage')}</Button
+						>
+					</div>
 				</div>
-				{#if isRunning}<Progress label={t('popup.running')} />{/if}
-				{#if result.error}
-					<p class="fs-error" role="alert">
-						{t('error.' + result.error.code)}{result.error.detail ? ': ' + result.error.detail : ''}
-					</p>
-				{/if}
-				{#if result.reasoning}
-					<details
-						class="fs-thinking-details"
-						bind:open={thinkingOpen}
-						data-testid="popup-thinking-details"
+			</details>
+
+			<label class={isActiveHere ? 'fs-thinking-toggle disabled' : 'fs-thinking-toggle'}>
+				<input
+					type="checkbox"
+					data-testid="popup-thinking-toggle"
+					checked={thinking}
+					disabled={isActiveHere}
+					onchange={(event) => void setThinking(event.currentTarget.checked)}
+				/>
+				<span>{t('popup.thinking')}</span>
+			</label>
+
+			<div class={isActiveHere ? 'fs-wordcount disabled' : 'fs-wordcount'}>
+				<div class="fs-wordcount-head">
+					<label class="fs-wordcount-label" for="popup-word-count">{t('popup.answerLength')}</label>
+					<span class="fs-wordcount-value" data-testid="popup-word-count-value"
+						>{t('popup.wordsCount', { count: wordCount })}</span
 					>
-						<summary>{t('popup.thinkingHistory')}</summary>
-						<div class="fs-reasoning" data-testid="popup-reasoning">{result.reasoning}</div>
-					</details>
-				{/if}
-				<article class="fs-result" data-testid="popup-result">{result.text}</article>
-				{#if result.warnings.length > 0}
-					<ul class="fs-muted">
-						{#each result.warnings as warning}<li>{warning}</li>{/each}
-					</ul>
-				{/if}
-				{#if result.text}
-					<Button variant="ghost" testid="result-copy-btn" onclick={() => void copyResult()}
-						>{copied ? '✓' : t('common.copy')}</Button
+				</div>
+				<input
+					id="popup-word-count"
+					class="fs-wordcount-slider"
+					data-testid="popup-word-count-slider"
+					type="range"
+					min="10"
+					max="200"
+					step="1"
+					value={wordCount}
+					disabled={isActiveHere}
+					oninput={(event) => {
+						wordCountDirty = true
+						wordCount = Number(event.currentTarget.value)
+					}}
+					onchange={() => void saveWordCount()}
+				/>
+			</div>
+
+			<div class="fs-popup-actions">
+				{#if isActiveHere}
+					<Button variant="secondary" testid="popup-cancel-btn" onclick={() => void cancel()}
+						>{t('common.cancel')}</Button
+					>
+				{:else}
+					<Button testid="popup-check-btn" onclick={() => void requestStart()}
+						>{t('popup.check')}</Button
+					>
+					<Button variant="ghost" testid="popup-reset-btn" onclick={() => void reset()}
+						>{t('common.reset')}</Button
+					>
+					<Button variant="ghost" testid="popup-imagepick-btn" onclick={() => void pickImage()}
+						>{t('popup.pickImage')}</Button
 					>
 				{/if}
-			</section>
-		{:else}
-			<p class="fs-muted">{t('popup.noResult')}</p>
-		{/if}
-	</main>
-</div>
+			</div>
+
+			{#if result}
+				<section aria-label={t('popup.result')}>
+					<div class="fs-popup-statusrow">
+						<StatusBadge
+							text={t('state.' + result.state)}
+							tone={result.state === 'ERROR' ? 'error' : 'neutral'}
+						/>
+						<span class="fs-muted fs-status-meta">{result.endpointTitle} · {result.model}</span>
+					</div>
+					{#if isRunning}<Progress label={t('popup.running')} />{/if}
+					{#if result.error}
+						<p class="fs-error" role="alert">
+							{t('error.' + result.error.code)}{result.error.detail ? ': ' + result.error.detail : ''}
+						</p>
+					{/if}
+					{#if result.reasoning}
+						<details
+							class="fs-thinking-details"
+							bind:open={thinkingOpen}
+							data-testid="popup-thinking-details"
+						>
+							<summary>{t('popup.thinkingHistory')}</summary>
+							<div class="fs-reasoning" data-testid="popup-reasoning">{result.reasoning}</div>
+						</details>
+					{/if}
+					<article class="fs-result" data-testid="popup-result">{result.text}</article>
+					{#if result.warnings.length > 0}
+						<ul class="fs-muted">
+							{#each result.warnings as warning}<li>{warning}</li>{/each}
+						</ul>
+					{/if}
+					{#if result.text}
+						<Button variant="ghost" testid="result-copy-btn" onclick={() => void copyResult()}
+							>{copied ? '✓' : t('common.copy')}</Button
+						>
+					{/if}
+				</section>
+			{:else}
+				<p class="fs-muted">{t('popup.noResult')}</p>
+			{/if}
+		</main>
+	</div>
+{/key}
 
 <style>
 	.fs-popup {

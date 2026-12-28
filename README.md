@@ -61,7 +61,7 @@ Einordnung: Der Server-Client existiert bereits als fact-spreader-browser-extens
 ## 4. Annahmen
 
 - Bildauflösung 1600 px statt 512 px als Konstante, damit Text in Screenshots lesbar bleibt; die Server-Spezifikation nennt 1500 bis 2000 px.
-- Sprache weiterhin automatisch, ohne Umschalter.
+- Sprache standardmäßig automatisch (Browsersprache), in den Einstellungen überschreibbar (`fs:ui.language`).
 - Bestehende Erweiterungs-IDs und die Firefox-gecko-ID bleiben; der Name bleibt Fact Spreader.
 - Kein Verlauf, kein Import und Export, keine eigenen HTTP-Header, kein Markdown-Rendering, kein Side Panel.
 - Die drei nicht committeten Dateien im Arbeitsverzeichnis (public/manifest.json, public/manifest.firefox.json, src/lib/util/role.svelte.ts) werden nicht angefasst.

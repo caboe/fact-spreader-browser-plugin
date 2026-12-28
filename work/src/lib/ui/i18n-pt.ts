@@ -6,6 +6,12 @@ const dict: Record<string, string> = {
 	'nav.answer': 'Resposta',
 	'nav.rag': 'RAG',
 	'nav.privacy': 'Privacidade',
+	'nav.language': 'Idioma',
+	'language.section': 'Idioma',
+	'language.label': 'Idioma da interface',
+	'language.auto': 'Automático (idioma do navegador)',
+	'language.hint':
+		'Define o idioma da interface, do menu de contexto e das mensagens de estado. As respostas continuam no idioma da sua entrada.',
 	'common.save': 'Guardar',
 	'common.copy': 'Copiar',
 	'common.cancel': 'Cancelar',

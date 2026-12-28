@@ -24,6 +24,7 @@ import type {
 	RunState,
 	Sampling,
 	SamplingParam,
+	UiLanguage,
 } from './types'
 import { ERROR_CODES, RUN_STATES } from './types'
 import { basicRoles } from '../prompt/roleTemplate'
@@ -102,7 +103,7 @@ export function defaultRagEndpoints(): FsRagEndpoints {
 }
 
 export function defaultUi(): FsUi {
-	return { hasSeenIntroduction: false }
+	return { hasSeenIntroduction: false, language: 'auto' }
 }
 
 export function defaultMeta(now: number): FsMeta {
@@ -235,8 +236,16 @@ export function isFsDefaults(v: unknown): v is FsDefaults {
 	)
 }
 
+export function isUiLanguage(v: unknown): v is UiLanguage {
+	return v === 'auto' || v === 'en' || v === 'de' || v === 'es' || v === 'fr' || v === 'pt'
+}
+
 export function isFsUi(v: unknown): v is FsUi {
-	return isRecord(v) && typeof v.hasSeenIntroduction === 'boolean'
+	return (
+		isRecord(v) &&
+		typeof v.hasSeenIntroduction === 'boolean' &&
+		(v.language === undefined || isUiLanguage(v.language))
+	)
 }
 
 export function isFsMeta(v: unknown): v is FsMeta {

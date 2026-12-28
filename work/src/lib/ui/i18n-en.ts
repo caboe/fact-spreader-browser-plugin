@@ -7,6 +7,12 @@ const dict: Record<string, string> = {
 	'nav.answer': 'Answer',
 	'nav.rag': 'RAG',
 	'nav.privacy': 'Privacy',
+	'nav.language': 'Language',
+	'language.section': 'Language',
+	'language.label': 'Interface language',
+	'language.auto': 'Automatic (browser language)',
+	'language.hint':
+		'Sets the language of the interface, context menus and status messages. Fact-check answers still follow the language of your input.',
 	'common.save': 'Save',
 	'common.cancel': 'Cancel',
 	'common.delete': 'Delete',

@@ -1,9 +1,12 @@
 import { mount } from 'svelte'
 import OptionsApp from './lib/ui/options/OptionsApp.svelte'
+import { initLocaleSync } from './lib/ui/i18n'
 import './app.css'
 
-const app = mount(OptionsApp, {
-	target: document.getElementById('app') || document.body,
-})
+function start(): void {
+	mount(OptionsApp, {
+		target: document.getElementById('app') || document.body,
+	})
+}
 
-export default app
+void initLocaleSync().then(start, start)

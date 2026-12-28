@@ -43,6 +43,52 @@ test('first install opens the options intro and dismissing stores hasSeenIntrodu
 	}
 })
 
+test('ui language can be overridden in settings and switched back to automatic', async () => {
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto('chrome-extension://' + extensionId + '/options.html')
+		await page.waitForSelector('[data-testid="options-title"]')
+
+		const select = page.locator('[data-testid="ui-language-select"]')
+		await expect(select).toHaveValue('auto')
+
+		await select.selectOption('fr')
+		await expect(page.locator('#language-heading')).toHaveText('Langue')
+		await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+		await expect(select).toHaveValue('fr')
+		await expect
+			.poll(async () => {
+				const state = await settingsOf(worker)
+				return (state.settings['fs:ui'] as { language?: string }).language
+			})
+			.toBe('fr')
+
+		// Open popup afterwards: it must start in the overridden language.
+		const popup = await h.openPopup(context, extensionId, 0)
+		await expect(popup.locator('[data-testid="popup-options-btn"]')).toHaveText('Paramètres')
+		await expect(popup.locator('html')).toHaveAttribute('lang', 'fr')
+		await popup.close()
+
+		const uiLang = await worker.evaluate(() => chrome.i18n.getUILanguage())
+		const browserLocale =
+			['de', 'es', 'fr', 'pt'].find((l) => uiLang.toLowerCase().startsWith(l)) ?? 'en'
+		const headings: Record<string, string> = {
+			en: 'Language',
+			de: 'Sprache',
+			es: 'Idioma',
+			fr: 'Langue',
+			pt: 'Idioma',
+		}
+
+		await page.selectOption('[data-testid="ui-language-select"]', 'auto')
+		await expect(page.locator('#language-heading')).toHaveText(headings[browserLocale])
+		await expect(page.locator('html')).toHaveAttribute('lang', browserLocale)
+	} finally {
+		await context.close()
+	}
+})
+
 test('endpoint form: template, model fetch, test and save', async () => {
 	const provider = new FakeProvider()
 	await provider.start()

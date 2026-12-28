@@ -7,7 +7,15 @@
 	import SamplingForm from './SamplingForm.svelte'
 	import RagList from './RagList.svelte'
 	import PrivacyPanel from './PrivacyPanel.svelte'
-	import { t } from '../i18n'
+	import {
+		applyLanguageSetting,
+		currentLocale,
+		onLocaleChange,
+		UI_LOCALE_LABELS,
+		UI_LOCALES,
+		t,
+	} from '../i18n'
+	import { isUiLanguage } from '../../model/schema'
 	import type { Endpoint, FsDefaults, FsRagEndpoints, FsRoles, Settings } from '../../model/types'
 	import { emptyEndpoint } from './templates'
 
@@ -18,6 +26,11 @@
 	let intro = $state(false)
 	let version = $state('')
 	let loading = $state(true)
+	let uiLocale = $state(currentLocale())
+
+	$effect(() => {
+		document.documentElement.lang = uiLocale
+	})
 
 	const settings = $derived(snapshot?.settings ?? null)
 	const rolesKey = $derived(settings ? JSON.stringify(settings.roles) : '')
@@ -92,6 +105,12 @@
 		await saveSettings('ragEndpoints', next)
 	}
 
+	async function changeLanguage(value: string): Promise<void> {
+		if (!settings || !isUiLanguage(value)) return
+		const ok = await saveSettings('ui', { ...settings.ui, language: value })
+		if (ok) applyLanguageSetting(value)
+	}
+
 	async function dismissIntro(): Promise<void> {
 		if (!settings) return
 		await saveSettings('ui', { ...settings.ui, hasSeenIntroduction: true })
@@ -108,90 +127,118 @@
 		})()
 		const listener = () => void load()
 		chrome.storage.onChanged.addListener(listener)
-		return () => chrome.storage.onChanged.removeListener(listener)
+		const unsubscribeLocale = onLocaleChange(() => {
+			uiLocale = currentLocale()
+		})
+		return () => {
+			chrome.storage.onChanged.removeListener(listener)
+			unsubscribeLocale()
+		}
 	})
 </script>
 
-<a class="fs-skip-link" href="#start">{t('a11y.skipToContent')}</a>
-<OptionsHeader />
+{#key uiLocale}
+	<a class="fs-skip-link" href="#start">{t('a11y.skipToContent')}</a>
+	<OptionsHeader />
 
-<main class="fs-page-inner">
-	{#if errorKey}
-		<p class="fs-error" role="alert">{t('error.' + errorKey)}</p>
-	{/if}
-	{#if loading}
-		<p class="fs-muted">{t('state.LOADING')}</p>
-	{/if}
+	<main class="fs-page-inner">
+		{#if errorKey}
+			<p class="fs-error" role="alert">{t('error.' + errorKey)}</p>
+		{/if}
+		{#if loading}
+			<p class="fs-muted">{t('state.LOADING')}</p>
+		{/if}
 
-	{#if intro && settings}
-		<section class="fs-card" data-testid="intro" id="intro" aria-label={t('intro.title')}>
-			<h1 class="fs-page-title">{t('intro.title')}</h1>
-			<p>{t('intro.body')}</p>
-			<button class="fs-btn fs-btn-primary" type="button" data-testid="intro-start" onclick={() => void dismissIntro()}>
-				{t('intro.start')}
-			</button>
-		</section>
-	{/if}
-
-	{#if settings}
-		<section id="start" class="fs-card">
-			<h1 class="fs-page-title" data-testid="options-title">{t('app.title')}</h1>
-			<p>{t('options.tagline')}</p>
-		</section>
-
-		<section id="endpoints" class="fs-card fs-section" aria-labelledby="endpoints-heading">
-			<h2 id="endpoints-heading">{t('endpoint.section')}</h2>
-			{#if settings.endpoints.list.length === 0}
-				<p class="fs-muted">{t('endpoint.empty')}</p>
-			{/if}
-			<div class="fs-stack">
-				{#each settings.endpoints.list as endpoint (endpoint.id)}
-					<EndpointCard
-						{endpoint}
-						selected={settings.endpoints.selectedId === endpoint.id}
-						onselect={() => void selectEndpoint(endpoint)}
-						onedit={() => startEdit(endpoint)}
-						ondelete={() => void deleteEndpoint(endpoint)}
-					/>
-				{/each}
-			</div>
-			{#if editing}
-				{#key editing.id + ':' + editingNew}
-					<EndpointForm
-						endpoint={editing}
-						isNew={editingNew}
-						existingTitles={settings.endpoints.list.filter((entry) => entry.id !== editing?.id).map((entry) => entry.title)}
-						onsave={saveEndpoint}
-						oncancel={() => (editing = null)}
-					/>
-				{/key}
-			{:else}
-				<button class="fs-btn fs-btn-secondary" type="button" data-testid="endpoint-add" onclick={startAdd}>
-					{t('endpoint.add')}
+		{#if intro && settings}
+			<section class="fs-card" data-testid="intro" id="intro" aria-label={t('intro.title')}>
+				<h1 class="fs-page-title">{t('intro.title')}</h1>
+				<p>{t('intro.body')}</p>
+				<button class="fs-btn fs-btn-primary" type="button" data-testid="intro-start" onclick={() => void dismissIntro()}>
+					{t('intro.start')}
 				</button>
-			{/if}
-		</section>
+			</section>
+		{/if}
 
-		<section id="roles" class="fs-card fs-section" aria-labelledby="roles-heading">
-			<h2 id="roles-heading">{t('role.section')}</h2>
-			{#key rolesKey}<RoleEditor roles={settings.roles} onsave={saveRoles} />{/key}
-		</section>
+		{#if settings}
+			<section id="start" class="fs-card">
+				<h1 class="fs-page-title" data-testid="options-title">{t('app.title')}</h1>
+				<p>{t('options.tagline')}</p>
+			</section>
 
-		<section id="answer" class="fs-card fs-section" aria-labelledby="answer-heading">
-			<h2 id="answer-heading">{t('answer.section')}</h2>
-			{#key defaultsKey}<SamplingForm defaults={settings.defaults} roles={settings.roles} onsave={saveDefaults} />{/key}
-		</section>
+			<section id="language" class="fs-card fs-section" aria-labelledby="language-heading">
+				<h2 id="language-heading">{t('language.section')}</h2>
+				<div>
+					<label class="fs-label" for="ui-language">{t('language.label')}</label>
+					<select
+						id="ui-language"
+						class="fs-select"
+						data-testid="ui-language-select"
+						value={settings.ui.language ?? 'auto'}
+						onchange={(event) => void changeLanguage(event.currentTarget.value)}
+					>
+						<option value="auto">{t('language.auto')}</option>
+						{#each UI_LOCALES as locale (locale)}
+							<option value={locale}>{UI_LOCALE_LABELS[locale]}</option>
+						{/each}
+					</select>
+					<p class="fs-muted">{t('language.hint')}</p>
+				</div>
+			</section>
 
-		<section id="rag" class="fs-card fs-section" aria-labelledby="rag-heading">
-			<h2 id="rag-heading">{t('rag.section')}</h2>
-			{#key ragKey}<RagList ragEndpoints={settings.ragEndpoints} onsave={saveRag} />{/key}
-		</section>
+			<section id="endpoints" class="fs-card fs-section" aria-labelledby="endpoints-heading">
+				<h2 id="endpoints-heading">{t('endpoint.section')}</h2>
+				{#if settings.endpoints.list.length === 0}
+					<p class="fs-muted">{t('endpoint.empty')}</p>
+				{/if}
+				<div class="fs-stack">
+					{#each settings.endpoints.list as endpoint (endpoint.id)}
+						<EndpointCard
+							{endpoint}
+							selected={settings.endpoints.selectedId === endpoint.id}
+							onselect={() => void selectEndpoint(endpoint)}
+							onedit={() => startEdit(endpoint)}
+							ondelete={() => void deleteEndpoint(endpoint)}
+						/>
+					{/each}
+				</div>
+				{#if editing}
+					{#key editing.id + ':' + editingNew}
+						<EndpointForm
+							endpoint={editing}
+							isNew={editingNew}
+							existingTitles={settings.endpoints.list.filter((entry) => entry.id !== editing?.id).map((entry) => entry.title)}
+							onsave={saveEndpoint}
+							oncancel={() => (editing = null)}
+						/>
+					{/key}
+				{:else}
+					<button class="fs-btn fs-btn-secondary" type="button" data-testid="endpoint-add" onclick={startAdd}>
+						{t('endpoint.add')}
+					</button>
+				{/if}
+			</section>
 
-		<section id="privacy" class="fs-card" aria-labelledby="privacy-heading">
-			<PrivacyPanel {version} />
-		</section>
-	{/if}
-</main>
+			<section id="roles" class="fs-card fs-section" aria-labelledby="roles-heading">
+				<h2 id="roles-heading">{t('role.section')}</h2>
+				{#key rolesKey}<RoleEditor roles={settings.roles} onsave={saveRoles} />{/key}
+			</section>
+
+			<section id="answer" class="fs-card fs-section" aria-labelledby="answer-heading">
+				<h2 id="answer-heading">{t('answer.section')}</h2>
+				{#key defaultsKey}<SamplingForm defaults={settings.defaults} roles={settings.roles} onsave={saveDefaults} />{/key}
+			</section>
+
+			<section id="rag" class="fs-card fs-section" aria-labelledby="rag-heading">
+				<h2 id="rag-heading">{t('rag.section')}</h2>
+				{#key ragKey}<RagList ragEndpoints={settings.ragEndpoints} onsave={saveRag} />{/key}
+			</section>
+
+			<section id="privacy" class="fs-card" aria-labelledby="privacy-heading">
+				<PrivacyPanel {version} />
+			</section>
+		{/if}
+	</main>
+{/key}
 
 <style>
 	.fs-skip-link {

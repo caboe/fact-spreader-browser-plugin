@@ -23,9 +23,10 @@ import type {
 } from './lib/model/types'
 import { isProtocolRequest, type ProtocolRequest } from './lib/messages/protocol'
 import { deleteMedia, deleteMediaForTab, getMedia, putMedia } from './lib/storage/media'
-import { newId } from './lib/model/schema'
+import { KEYS, isUiLanguage, newId } from './lib/model/schema'
 import { fetchModelList, findEndpointDraft, testEndpoint } from './lib/run/providers/models'
 import { IMAGE_SOURCE_MAX_BYTES, VIDEO_MAX_BYTES } from './lib/capture/video'
+import { initLocaleSync } from './lib/ui/i18n'
 import {
 	chromeContentBridge,
 	isAllowedTabUrl,
@@ -34,8 +35,8 @@ import {
 
 type Locale = 'en' | 'de' | 'es' | 'fr' | 'pt'
 
-function getTranslations() {
-	const uiLang = chrome.i18n.getUILanguage()
+function getTranslations(language?: string) {
+	const uiLang = language && language !== 'auto' ? language : chrome.i18n.getUILanguage()
 	if (uiLang.startsWith('de')) return de
 	if (uiLang.startsWith('es')) return es
 	if (uiLang.startsWith('fr')) return fr
@@ -43,7 +44,7 @@ function getTranslations() {
 	return en
 }
 
-const L = getTranslations()
+let L = getTranslations()
 const localArea = chromeLocalArea()
 const session = new SessionStore(chromeSessionArea())
 
@@ -115,15 +116,32 @@ const coordinator = new Coordinator(
 )
 
 const ready = (async () => {
+	await initLocaleSync()
 	try {
 		await migrate({ get: (keys) => localArea.get(keys), set: (items) => localArea.set(items) })
 	} catch (error) {
 		console.error('Migration failed', error)
 	}
+	await syncContextMenuLanguage()
 	await coordinator.init()
 	isReady = true
 	await syncBadges()
 })().catch((error) => console.error('Startup failed', error))
+
+async function syncContextMenuLanguage(): Promise<void> {
+	try {
+		const raw = await localArea.get([KEYS.ui])
+		const ui = raw[KEYS.ui] as { language?: unknown } | undefined
+		L = getTranslations(isUiLanguage(ui?.language) ? ui.language : 'auto')
+		updateContextMenus()
+	} catch (error) {
+		console.error('Could not sync context menu language', error)
+	}
+}
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+	if (areaName === 'local' && changes[KEYS.ui]) void syncContextMenuLanguage()
+})
 
 function updateContextMenus(): void {
 	chrome.contextMenus.removeAll(() => {

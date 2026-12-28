@@ -3,6 +3,7 @@
 
 	const items = [
 		{ id: 'start', key: 'nav.start' },
+		{ id: 'language', key: 'nav.language' },
 		{ id: 'endpoints', key: 'nav.endpoints' },
 		{ id: 'roles', key: 'nav.roles' },
 		{ id: 'answer', key: 'nav.answer' },

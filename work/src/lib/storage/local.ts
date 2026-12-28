@@ -3,6 +3,7 @@ import type { LocalKey, SessionKey } from '../model/schema'
 import {
 	KEYS,
 	defaultDefaults,
+	defaultUi,
 	isFsDefaults,
 	isFsEndpoints,
 	isFsRagEndpoints,
@@ -64,7 +65,7 @@ export async function readSettings(area: StorageAreaLike): Promise<{
 	const ragEndpoints = isFsRagEndpoints(rawRag) ? rawRag : null
 	if (!ragEndpoints) invalid.push('ragEndpoints')
 	const rawUi = raw[KEYS.ui]
-	const ui = isFsUi(rawUi) ? rawUi : null
+	const ui = isFsUi(rawUi) ? { ...rawUi, language: rawUi.language ?? 'auto' } : null
 	if (!ui) invalid.push('ui')
 
 	return {
@@ -74,7 +75,7 @@ export async function readSettings(area: StorageAreaLike): Promise<{
 			roles: roles ?? { custom: [], overrides: {} },
 			defaults: defaults ?? defaultDefaults(),
 			ragEndpoints: ragEndpoints ?? { list: [] },
-			ui: ui ?? { hasSeenIntroduction: false },
+			ui: ui ?? defaultUi(),
 		},
 	}
 }

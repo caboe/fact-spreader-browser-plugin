@@ -1,3 +1,5 @@
+export type UiLocale = 'en' | 'de' | 'es' | 'fr' | 'pt'
+export type UiLanguage = 'auto' | UiLocale
 export type ApiType = 'openai' | 'anthropic' | 'gemini'
 export type RolePlacement = 'system' | 'inline'
 export type RagMode = 'local' | 'global' | 'hybrid' | 'naive' | 'mix'
@@ -237,6 +239,8 @@ export interface FsRagEndpoints {
 
 export interface FsUi {
 	hasSeenIntroduction: boolean
+	/** 'auto' or missing follows chrome.i18n.getUILanguage(). */
+	language?: UiLanguage
 }
 
 export type FsDrafts = Record<string, Draft>

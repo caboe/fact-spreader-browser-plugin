@@ -235,6 +235,25 @@
 		await refresh()
 	}
 
+	let wordCount = $state(50)
+	let wordCountDirty = false
+
+	async function saveWordCount(): Promise<void> {
+		const defaults = snapshot?.settings.defaults
+		if (!defaults || wordCount === defaults.wordCount) {
+			wordCountDirty = false
+			return
+		}
+		const response = await chrome.runtime.sendMessage({
+			type: 'saveSettings',
+			key: 'defaults',
+			value: { ...defaults, wordCount },
+		})
+		wordCountDirty = false
+		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')
+		await refresh()
+	}
+
 	async function reset(): Promise<void> {
 		if (tabId === null) return
 		if (saveTimer) {
@@ -358,6 +377,12 @@
 	})
 	const showSelectionOffer = $derived(Boolean(selection && !slotEmpty && !selectionApplied))
 	const thinking = $derived(snapshot?.draft?.thinking === true)
+	const settingsWordCount = $derived(
+		Math.min(200, Math.max(10, Math.round(snapshot?.settings.defaults.wordCount ?? 50))),
+	)
+	$effect(() => {
+		if (!wordCountDirty) wordCount = settingsWordCount
+	})
 	const hasImages = $derived(draftHasImages(snapshot?.draft))
 	const hasPageSelection = $derived(draftHasPageSelection(snapshot?.draft))
 	const draftText = $derived(snapshot?.draft?.input.text ?? '')
@@ -604,6 +629,31 @@
 			<span>{t('popup.thinking')}</span>
 		</label>
 
+		<div class={isActiveHere ? 'fs-wordcount disabled' : 'fs-wordcount'}>
+			<div class="fs-wordcount-head">
+				<label class="fs-wordcount-label" for="popup-word-count">{t('popup.answerLength')}</label>
+				<span class="fs-wordcount-value" data-testid="popup-word-count-value"
+					>{t('popup.wordsCount', { count: wordCount })}</span
+				>
+			</div>
+			<input
+				id="popup-word-count"
+				class="fs-wordcount-slider"
+				data-testid="popup-word-count-slider"
+				type="range"
+				min="10"
+				max="200"
+				step="1"
+				value={wordCount}
+				disabled={isActiveHere}
+				oninput={(event) => {
+					wordCountDirty = true
+					wordCount = Number(event.currentTarget.value)
+				}}
+				onchange={() => void saveWordCount()}
+			/>
+		</div>
+
 		<div class="fs-popup-actions">
 			{#if isActiveHere}
 				<Button variant="secondary" testid="popup-cancel-btn" onclick={() => void cancel()}
@@ -694,6 +744,34 @@
 	}
 	.fs-thinking-toggle.disabled {
 		opacity: 0.55;
+		cursor: not-allowed;
+	}
+	.fs-wordcount {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.fs-wordcount.disabled {
+		opacity: 0.55;
+	}
+	.fs-wordcount-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		font-size: 14px;
+	}
+	.fs-wordcount-label {
+		cursor: pointer;
+	}
+	.fs-wordcount-value {
+		font-weight: 600;
+	}
+	.fs-wordcount-slider {
+		width: 100%;
+		margin: 0;
+		accent-color: var(--accent);
+	}
+	.fs-wordcount-slider:disabled {
 		cursor: not-allowed;
 	}
 	.fs-switch-label:disabled,

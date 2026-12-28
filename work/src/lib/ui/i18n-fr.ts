@@ -131,6 +131,8 @@ const dict: Record<string, string> = {
 	'popup.check': 'Vérifier',
 	'popup.thinking': 'Thinking (raisonnement étendu)',
 	'popup.thinkingHistory': 'Détails du thinking',
+	'popup.answerLength': 'Longueur de la réponse',
+	'popup.wordsCount': '{count} mots',
 	'popup.result': 'Résultat',
 	'popup.noResult': 'Aucune vérification pour l’instant.',
 	'popup.running': 'Vérification en cours',

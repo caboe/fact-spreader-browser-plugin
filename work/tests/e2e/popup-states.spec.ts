@@ -217,6 +217,52 @@ test('thinking toggle defaults to off and switches request thinking mode', async
 	}
 })
 
+test('answer length slider ranges from 10 to 200 words and persists into prompt', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+		await h.saveEndpoint(popup, h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions' }))
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId,
+			patch: { input: { kind: 'text', text: 'Aussage', source: 'typed', edited: true } },
+		})
+		await popup.reload()
+
+		const slider = popup.locator('[data-testid="popup-word-count-slider"]')
+		await expect(slider).toBeVisible()
+		await expect(slider).toHaveAttribute('min', '10')
+		await expect(slider).toHaveAttribute('max', '200')
+
+		await slider.fill('120')
+		await expect(popup.locator('[data-testid="popup-word-count-value"]')).toContainText('120')
+		await expect
+			.poll(async () =>
+				worker.evaluate(async () => {
+					const raw = await chrome.storage.local.get('fs:defaults')
+					return (raw['fs:defaults'] as { wordCount?: number } | undefined)?.wordCount
+				}),
+			)
+			.toBe(120)
+
+		await popup.click('[data-testid="popup-check-btn"]')
+		await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
+		const body = JSON.parse(
+			provider.requests.filter((r) => r.url === '/v1/chat/completions').pop()!.body,
+		)
+		const systemMsg = body.messages.find((m: { role: string }) => m.role === 'system')
+		expect(systemMsg.content).toContain('120')
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
 test('thinking details open while reasoning streams and collapse when answer arrives', async () => {
 	const provider = new FakeProvider()
 	await provider.start()

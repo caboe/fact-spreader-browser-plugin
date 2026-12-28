@@ -128,6 +128,8 @@ const dict: Record<string, string> = {
 	'popup.check': 'Check',
 	'popup.thinking': 'Thinking (extended reasoning)',
 	'popup.thinkingHistory': 'Thinking details',
+	'popup.answerLength': 'Answer length',
+	'popup.wordsCount': '{count} words',
 	'popup.result': 'Result',
 	'popup.noResult': 'No check yet.',
 	'popup.running': 'Check running',

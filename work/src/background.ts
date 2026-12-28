@@ -7,7 +7,12 @@ import fr from './i18n/fr'
 import pt from './i18n/pt'
 import { Coordinator } from './lib/run/coordinator'
 import { SessionStore } from './lib/storage/session'
-import { chromeLocalArea, chromeSessionArea, readSettings, writeSettingsKey } from './lib/storage/local'
+import {
+	chromeLocalArea,
+	chromeSessionArea,
+	readSettings,
+	writeSettingsKey,
+} from './lib/storage/local'
 import { migrate } from './lib/model/migrate'
 import type { ApiError, ErrorCode, Snapshot } from './lib/model/types'
 import { isProtocolRequest, type ProtocolRequest } from './lib/messages/protocol'
@@ -15,6 +20,11 @@ import { deleteMedia, deleteMediaForTab, getMedia, putMedia } from './lib/storag
 import { newId } from './lib/model/schema'
 import { fetchModelList, findEndpointDraft, testEndpoint } from './lib/run/providers/models'
 import { IMAGE_SOURCE_MAX_BYTES, VIDEO_MAX_BYTES } from './lib/capture/video'
+import {
+	chromeContentBridge,
+	isAllowedTabUrl,
+	sendToContentScript,
+} from './lib/capture/contentScript'
 
 type Locale = 'en' | 'de' | 'es' | 'fr' | 'pt'
 
@@ -67,7 +77,9 @@ async function syncBadges(): Promise<void> {
 }
 
 function isRunStateActive(state: string): boolean {
-	return state === 'LOADING' || state === 'FETCHING_RAG' || state === 'THINKING' || state === 'STREAMING'
+	return (
+		state === 'LOADING' || state === 'FETCHING_RAG' || state === 'THINKING' || state === 'STREAMING'
+	)
 }
 
 const coordinator = new Coordinator(
@@ -109,8 +121,16 @@ const ready = (async () => {
 
 function updateContextMenus(): void {
 	chrome.contextMenus.removeAll(() => {
-		chrome.contextMenus.create({ id: 'fact-check-image', title: L.contextMenuImage, contexts: ['image'] })
-		chrome.contextMenus.create({ id: 'fact-check-text', title: L.contextMenuText, contexts: ['selection'] })
+		chrome.contextMenus.create({
+			id: 'fact-check-image',
+			title: L.contextMenuImage,
+			contexts: ['image'],
+		})
+		chrome.contextMenus.create({
+			id: 'fact-check-text',
+			title: L.contextMenuText,
+			contexts: ['selection'],
+		})
 		chrome.contextMenus.create({
 			id: 'fact-check-text-context',
 			title: L.contextMenuContext,
@@ -118,7 +138,10 @@ function updateContextMenus(): void {
 		})
 		chrome.contextMenus.create({
 			id: 'fact-check-video',
-			title: typeof (L as Record<string, unknown>).contextMenuVideo === 'string' ? String((L as Record<string, unknown>).contextMenuVideo) : 'Video fact-check',
+			title:
+				typeof (L as Record<string, unknown>).contextMenuVideo === 'string'
+					? String((L as Record<string, unknown>).contextMenuVideo)
+					: 'Video fact-check',
 			contexts: ['video'],
 		})
 	})
@@ -146,23 +169,24 @@ chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
 	void coordinator.handleTabReplaced(removedTabId, addedTabId).catch(() => {})
 })
 
-function isAllowedTabUrl(url: string): boolean {
-	return /^(https?|file):/.test(url)
-}
-
 async function captureFor(tabId: number): Promise<Snapshot['capture']> {
 	try {
 		const tab = await chrome.tabs.get(tabId)
 		const url = tab.url ?? ''
 		if (!isAllowedTabUrl(url)) return { selection: null, canPrefill: false, canPick: false }
 		let selection: Snapshot['capture']['selection'] = null
-		try {
-			const response = await chrome.tabs.sendMessage(tabId, { type: 'capture:getSelection' })
-			if (response?.ok && typeof response.text === 'string' && response.text.trim()) {
-				selection = { text: response.text, url: response.url ?? url, title: response.title ?? tab.title ?? '' }
+		const result = await sendToContentScript(chromeContentBridge, tabId, {
+			type: 'capture:getSelection',
+		})
+		if (!result.ok) return { selection: null, canPrefill: false, canPick: false }
+		const response = result.response as
+			{ ok?: boolean; text?: string; url?: string; title?: string } | undefined
+		if (response?.ok && typeof response.text === 'string' && response.text.trim()) {
+			selection = {
+				text: response.text,
+				url: response.url ?? url,
+				title: response.title ?? tab.title ?? '',
 			}
-		} catch {
-			// no content script on this page
 		}
 		return { selection, canPrefill: true, canPick: true }
 	} catch {
@@ -208,7 +232,11 @@ async function loadImageCapture(
 	if (!providedDataUrl) {
 		if (!/^https?:/.test(srcUrl)) return { ok: false, code: 'IMAGE_UNAVAILABLE' }
 		try {
-			const response = await fetch(srcUrl, { credentials: 'omit', cache: 'no-store', redirect: 'error' })
+			const response = await fetch(srcUrl, {
+				credentials: 'omit',
+				cache: 'no-store',
+				redirect: 'error',
+			})
 			if (!response.ok) return { ok: false, code: 'IMAGE_UNAVAILABLE' }
 			const length = Number(response.headers.get('content-length') ?? '0')
 			if (length > IMAGE_SOURCE_MAX_BYTES) return { ok: false, code: 'IMAGE_TOO_LARGE' }
@@ -220,7 +248,14 @@ async function loadImageCapture(
 		}
 	}
 	const mediaId = newId()
-	await putMedia({ id: mediaId, tabId, kind: 'image', mimeType: 'image/jpeg', dataUrl: providedDataUrl, createdAt: Date.now() })
+	await putMedia({
+		id: mediaId,
+		tabId,
+		kind: 'image',
+		mimeType: 'image/jpeg',
+		dataUrl: providedDataUrl,
+		createdAt: Date.now(),
+	})
 	await coordinator.applyCapture(tabId, {
 		kind: 'image',
 		mediaId,
@@ -289,7 +324,10 @@ async function loadVideoCapture(
 	}
 }
 
-async function handleContextMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab): Promise<void> {
+async function handleContextMenu(
+	info: chrome.contextMenus.OnClickData,
+	tab?: chrome.tabs.Tab,
+): Promise<void> {
 	if (!tab?.id) return
 	const tabId = tab.id
 	const url = tab.url ?? ''
@@ -320,7 +358,13 @@ async function handleContextMenu(info: chrome.contextMenus.OnClickData, tab?: ch
 		try {
 			const response = await chrome.tabs.sendMessage(tabId, { type: 'capture:resolveVideo' })
 			if (response?.ok && typeof response.url === 'string') {
-				await loadVideoCapture(tabId, response.url, response.videoKind === 'youtube' ? 'youtube' : 'file', response.pageUrl ?? url, response.title ?? tab.title ?? '')
+				await loadVideoCapture(
+					tabId,
+					response.url,
+					response.videoKind === 'youtube' ? 'youtube' : 'file',
+					response.pageUrl ?? url,
+					response.title ?? tab.title ?? '',
+				)
 			}
 		} catch {
 			// no video resolution possible on this page
@@ -345,22 +389,15 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 })
 
 async function sendToContent(tabId: number, message: unknown): Promise<{ ok: true } | ApiError> {
-	let tab: chrome.tabs.Tab
-	try {
-		tab = await chrome.tabs.get(tabId)
-	} catch {
-		return { ok: false, code: 'NO_TAB' }
-	}
-	if (!isAllowedTabUrl(tab.url ?? '')) return { ok: false, code: 'RESTRICTED_URL' }
-	try {
-		await chrome.tabs.sendMessage(tabId, message)
-		return { ok: true }
-	} catch {
-		return { ok: false, code: 'NO_CONTENT_SCRIPT' }
-	}
+	const result = await sendToContentScript(chromeContentBridge, tabId, message)
+	if (!result.ok) return { ok: false, code: result.code }
+	return { ok: true }
 }
 
-async function handle(request: ProtocolRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
+async function handle(
+	request: ProtocolRequest,
+	sender: chrome.runtime.MessageSender,
+): Promise<unknown> {
 	switch (request.type) {
 		case 'getSnapshot': {
 			const capture = await captureFor(request.tabId)
@@ -392,13 +429,18 @@ async function handle(request: ProtocolRequest, sender: chrome.runtime.MessageSe
 			}
 			const url = tab.url ?? ''
 			if (!isAllowedTabUrl(url)) return { ok: false, code: 'RESTRICTED_URL' } satisfies ApiError
-			try {
-				const response = await chrome.tabs.sendMessage(request.tabId, { type: 'capture:getSelection' })
-				if (!response?.ok) return { ok: false, code: 'NO_CONTENT_SCRIPT' } satisfies ApiError
-				return coordinator.pageSelectionFromContent(request.tabId, response.text ?? '', response.url ?? url)
-			} catch {
-				return { ok: false, code: 'NO_CONTENT_SCRIPT' } satisfies ApiError
-			}
+			const result = await sendToContentScript(chromeContentBridge, request.tabId, {
+				type: 'capture:getSelection',
+			})
+			if (!result.ok) return { ok: false, code: result.code } satisfies ApiError
+			const response = result.response as
+				{ ok?: boolean; text?: string; url?: string; title?: string } | undefined
+			if (!response?.ok) return { ok: false, code: 'NO_CONTENT_SCRIPT' } satisfies ApiError
+			return coordinator.pageSelectionFromContent(
+				request.tabId,
+				response.text ?? '',
+				response.url ?? url,
+			)
 		}
 		case 'startImagePick':
 			return sendToContent(request.tabId, { type: 'capture:startImagePick' })
@@ -408,7 +450,10 @@ async function handle(request: ProtocolRequest, sender: chrome.runtime.MessageSe
 			const draft = findEndpointDraft(request.endpointDraft)
 			if (!draft) return { ok: false, code: 'BAD_RESPONSE' } satisfies ApiError
 			const settingsBefore = (await readSettings(localArea)).settings
-			const stored = typeof draft.id === 'string' ? settingsBefore.endpoints.list.find((e) => e.id === draft.id) : undefined
+			const stored =
+				typeof draft.id === 'string'
+					? settingsBefore.endpoints.list.find((e) => e.id === draft.id)
+					: undefined
 			if (
 				!request.force &&
 				stored?.models &&
@@ -433,7 +478,8 @@ async function handle(request: ProtocolRequest, sender: chrome.runtime.MessageSe
 		}
 		case 'testEndpoint': {
 			const draft = findEndpointDraft(request.endpointDraft)
-			if (!draft || typeof draft.model !== 'string') return { ok: false, code: 'BAD_RESPONSE' } satisfies ApiError
+			if (!draft || typeof draft.model !== 'string')
+				return { ok: false, code: 'BAD_RESPONSE' } satisfies ApiError
 			return testEndpoint({
 				url: draft.url as string,
 				model: draft.model,
@@ -450,7 +496,12 @@ async function handle(request: ProtocolRequest, sender: chrome.runtime.MessageSe
 			return { ok: false, code: 'UNSUPPORTED' } satisfies ApiError
 		case 'capture:imagePicked': {
 			if (sender.tab?.id === undefined) return { ok: false, code: 'NO_TAB' } satisfies ApiError
-			return loadImageCapture(sender.tab.id, request.srcUrl, request.sourceUrl ?? sender.tab.url ?? '', request.dataUrl)
+			return loadImageCapture(
+				sender.tab.id,
+				request.srcUrl,
+				request.sourceUrl ?? sender.tab.url ?? '',
+				request.dataUrl,
+			)
 		}
 	}
 }

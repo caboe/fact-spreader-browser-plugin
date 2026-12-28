@@ -136,29 +136,46 @@ function stopImagePick(): void {
 	document.removeEventListener('click', pickClickHandler, true)
 }
 
-chrome.runtime.onMessage.addListener((message: { type?: string }, _sender, sendResponse) => {
-	if (!message || typeof message.type !== 'string') return false
-	switch (message.type) {
-		case 'capture:getSelection':
-			sendResponse({ ok: true, text: getSelectionText(), url: location.href, title: document.title })
-			return false
-		case 'capture:resolveVideo': {
-			const video = resolveVideo()
-			if (!video) {
-				sendResponse({ ok: false, code: 'NO_VIDEO' })
-			} else {
-				sendResponse({ ok: true, kind: 'video', url: video.url, videoKind: video.kind, pageUrl: location.href, title: document.title })
+const globalScope = globalThis as typeof globalThis & { __factSpreaderContentLoaded?: boolean }
+
+if (!globalScope.__factSpreaderContentLoaded) {
+	globalScope.__factSpreaderContentLoaded = true
+	chrome.runtime.onMessage.addListener((message: { type?: string }, _sender, sendResponse) => {
+		if (!message || typeof message.type !== 'string') return false
+		switch (message.type) {
+			case 'capture:getSelection':
+				sendResponse({
+					ok: true,
+					text: getSelectionText(),
+					url: location.href,
+					title: document.title,
+				})
+				return false
+			case 'capture:resolveVideo': {
+				const video = resolveVideo()
+				if (!video) {
+					sendResponse({ ok: false, code: 'NO_VIDEO' })
+				} else {
+					sendResponse({
+						ok: true,
+						kind: 'video',
+						url: video.url,
+						videoKind: video.kind,
+						pageUrl: location.href,
+						title: document.title,
+					})
+				}
+				return false
 			}
-			return false
+			case 'capture:startImagePick':
+				startImagePick()
+				sendResponse({ ok: true })
+				return false
+			case 'capture:stopImagePick':
+				stopImagePick()
+				sendResponse({ ok: true })
+				return false
 		}
-		case 'capture:startImagePick':
-			startImagePick()
-			sendResponse({ ok: true })
-			return false
-		case 'capture:stopImagePick':
-			stopImagePick()
-			sendResponse({ ok: true })
-			return false
-	}
-	return false
-})
+		return false
+	})
+}

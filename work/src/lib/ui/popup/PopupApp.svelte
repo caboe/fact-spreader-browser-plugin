@@ -24,6 +24,7 @@
 	let applyingSelection = false
 	let showRunConflict = $state(false)
 	let mediaById = $state<Record<string, string>>({})
+	let contextMediaById = $state<Record<string, string>>({})
 	let seenSent = $state('')
 	let refreshSeq = 0
 	let lastAutoApplySig = ''
@@ -33,6 +34,10 @@
 		if (!input || input.kind !== 'image') return []
 		if (input.mediaIds?.length) return input.mediaIds
 		return input.mediaId ? [input.mediaId] : []
+	}
+
+	function contextImageIds(draft: Draft | null | undefined): string[] {
+		return draft?.context.mediaIds ?? []
 	}
 
 	function draftHasImages(draft: Draft | null | undefined): boolean {
@@ -121,6 +126,21 @@
 		} else {
 			mediaById = {}
 		}
+		const ctxIds = contextImageIds(snap.draft)
+		if (ctxIds.length > 0) {
+			const nextCtxMap: Record<string, string> = {}
+			await Promise.all(
+				ctxIds.map(async (id) => {
+					const dataUrl = await readMediaDataUrl(id)
+					if (dataUrl) nextCtxMap[id] = dataUrl
+				}),
+			)
+			if (contextImageIds(snapshot?.draft).join(',') === ctxIds.join(',')) {
+				contextMediaById = nextCtxMap
+			}
+		} else {
+			contextMediaById = {}
+		}
 	}
 
 	function isSlotEmpty(snap: Snapshot): boolean {
@@ -130,7 +150,9 @@
 			(draft.input.text ?? '').trim().length > 0 || (draft.manualText ?? '').trim().length > 0
 		const hasMedia = Boolean(draft.input.mediaId || draft.input.videoUrl)
 		const hasResult = Boolean(draft.result)
-		const hasContext = draft.context.enabled && draft.context.text.trim().length > 0
+		const hasContext =
+			draft.context.enabled &&
+			(draft.context.text.trim().length > 0 || contextImageIds(draft).length > 0)
 		return !hasText && !hasMedia && !hasResult && !hasContext
 	}
 
@@ -191,10 +213,16 @@
 		}
 		if (tabId === null) return
 		syncedContext = contextText
+		const hasCtxImages = contextImageIds(snapshot?.draft).length > 0
 		await chrome.runtime.sendMessage({
 			type: 'updateDraft',
 			tabId,
-			patch: { context: { text: contextText, enabled: contextText.trim().length > 0 } },
+			patch: {
+				context: {
+					text: contextText,
+					enabled: contextText.trim().length > 0 || hasCtxImages,
+				},
+			},
 		})
 	}
 
@@ -352,6 +380,39 @@
 		}
 	}
 
+	async function pickContextImage(): Promise<void> {
+		if (tabId === null) return
+		contextOpen = true
+		const response = await chrome.runtime.sendMessage({
+			type: 'startImagePick',
+			tabId,
+			role: 'context',
+		})
+		if (response?.ok === true) {
+			noticeInfo = true
+			notice = t('popup.pickActive')
+		} else {
+			showError(response?.code ?? 'NO_CONTENT_SCRIPT')
+		}
+	}
+
+	async function removeContextImage(id: string): Promise<void> {
+		if (tabId === null || isActiveHere) return
+		const remaining = contextImageIds(snapshot?.draft).filter((item) => item !== id)
+		const response = await chrome.runtime.sendMessage({
+			type: 'updateDraft',
+			tabId,
+			patch: {
+				context: {
+					mediaIds: remaining,
+					enabled: contextText.trim().length > 0 || remaining.length > 0,
+				},
+			},
+		})
+		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')
+		await refresh()
+	}
+
 	async function confirmRunCancel(): Promise<void> {
 		const active = snapshot?.activeRun
 		if (!active) return
@@ -417,6 +478,24 @@
 	const showSelectionOffer = $derived(Boolean(selection && !slotEmpty && !selectionApplied))
 	const thinking = $derived(snapshot?.draft?.thinking === true)
 	const contextWordCount = $derived(contextText.trim() ? contextText.trim().split(/\s+/).length : 0)
+	const contextIds = $derived(contextImageIds(snapshot?.draft))
+	const contextSummaryMeta = $derived.by(() => {
+		const parts: string[] = []
+		if (contextWordCount > 0) parts.push(t('popup.wordsCount', { count: contextWordCount }))
+		if (contextIds.length > 0)
+			parts.push(t('popup.contextImagesCount', { count: contextIds.length }))
+		return parts.length > 0 ? parts.join(' · ') : t('popup.contextEmpty')
+	})
+	let lastContextImageCount = -1
+	$effect(() => {
+		const count = contextIds.length
+		if (count !== lastContextImageCount) {
+			if (count > 0 && (lastContextImageCount === -1 || count > lastContextImageCount)) {
+				contextOpen = true
+			}
+			lastContextImageCount = count
+		}
+	})
 	const settingsWordCount = $derived(
 		Math.min(200, Math.max(10, Math.round(snapshot?.settings.defaults.wordCount ?? 50))),
 	)
@@ -470,6 +549,7 @@
 	const imageSkipped = $derived(
 		hasImages && activeMode === 'selection' && !canProcessImages && draftText.trim().length > 0,
 	)
+	const contextImagesSkipped = $derived(contextIds.length > 0 && !canProcessImages)
 	let thinkingOpen = $state(false)
 	let lastThinkingPhase = ''
 
@@ -661,11 +741,7 @@
 		<details class="fs-context-details" bind:open={contextOpen} data-testid="popup-context-details">
 			<summary class="fs-context-summary">
 				<span class="fs-context-summary-label">{t('popup.contextLabel')}</span>
-				<span class="fs-muted" data-testid="popup-context-count"
-					>{contextWordCount === 0
-						? t('popup.contextEmpty')
-						: t('popup.wordsCount', { count: contextWordCount })}</span
-				>
+				<span class="fs-muted" data-testid="popup-context-count">{contextSummaryMeta}</span>
 			</summary>
 			<div class="fs-context-body">
 				<Textarea
@@ -677,6 +753,39 @@
 					placeholder={t('popup.contextPlaceholder')}
 					rows={2}
 				/>
+				{#if contextIds.length > 0}
+					<div class="fs-context-images" data-testid="popup-context-images">
+						{#each contextIds as id (id)}
+							<div class="fs-context-image-item" data-testid="popup-context-image">
+								{#if contextMediaById[id]}
+									<img src={contextMediaById[id]} alt={t('media.imageAlt')} />
+								{/if}
+								<button
+									type="button"
+									class="fs-context-image-remove"
+									aria-label={t('common.remove')}
+									title={t('common.remove')}
+									disabled={isActiveHere}
+									data-testid="popup-context-image-remove"
+									onclick={() => void removeContextImage(id)}>×</button
+								>
+							</div>
+						{/each}
+					</div>
+				{/if}
+				{#if contextImagesSkipped}
+					<p class="fs-image-skipped" data-testid="popup-context-image-skipped">
+						{t('popup.contextImageSkipped')}
+					</p>
+				{/if}
+				<div class="fs-context-actions">
+					<Button
+						variant="ghost"
+						testid="popup-context-imagepick-btn"
+						disabled={isActiveHere || contextIds.length >= 4}
+						onclick={() => void pickContextImage()}>{t('popup.contextPickImage')}</Button
+					>
+				</div>
 			</div>
 		</details>
 
@@ -830,6 +939,49 @@
 		flex: 1;
 	}
 	.fs-context-body {
+		margin-top: 6px;
+	}
+	.fs-context-images {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 8px;
+	}
+	.fs-context-image-item {
+		position: relative;
+		width: 96px;
+		height: 72px;
+	}
+	.fs-context-image-item img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		border-radius: 5px;
+		border: 1px solid var(--border);
+	}
+	.fs-context-image-remove {
+		position: absolute;
+		top: -6px;
+		right: -6px;
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		border: 1px solid var(--border);
+		background: var(--surface-raised);
+		color: var(--text);
+		font-size: 14px;
+		line-height: 1;
+		cursor: pointer;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+	}
+	.fs-context-image-remove:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+	.fs-context-actions {
 		margin-top: 6px;
 	}
 	.fs-wordcount {

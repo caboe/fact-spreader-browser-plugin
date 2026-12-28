@@ -89,6 +89,7 @@ Sua persona é o filósofo Immanuel Kant.
 	scientistName: 'Cientista',
 	satiristName: 'Racionalista Acerbo',
 	contextMenuImage: '🖼️ Verificar esta imagem',
+	contextMenuImageContext: '📌 Adicionar imagem como contexto',
 	contextMenuText: '🔍 Verificar texto marcado',
 	contextMenuContext: '📌 Adicionar como contexto',
 	howToSelect: 'Como selecionar conteúdo?',

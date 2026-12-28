@@ -3,6 +3,7 @@ import type {
 	ActiveRun,
 	CapturePayload,
 	Draft,
+	DraftContext,
 	Endpoint,
 	ErrorCode,
 	Input,
@@ -92,7 +93,14 @@ export interface EffectiveInput {
 interface PreparedRun {
 	effective: EffectiveInput
 	images: CoordinatorMedia[]
+	contextImages: CoordinatorMedia[]
 	videoMedia: CoordinatorMedia | null
+}
+
+export const MAX_CONTEXT_IMAGES = 4
+
+export function contextImageIds(context: DraftContext | null | undefined): string[] {
+	return context?.mediaIds?.length ? context.mediaIds : []
 }
 
 export function inputImageIds(input: Input): string[] {
@@ -270,6 +278,8 @@ export class Coordinator {
 			return { ok: false, code: 'MEDIA_MISSING' }
 		}
 
+		const contextImages = await this.loadContextImages(draft, endpoint)
+
 		if (effective.mode === 'video') {
 			if (!input.videoUrl && !input.mediaId) return { ok: false, code: 'MEDIA_MISSING' }
 			if (!endpoint.canProcessVideo) return { ok: false, code: 'ENDPOINT_NOT_CAPABLE' }
@@ -282,7 +292,7 @@ export class Coordinator {
 				}
 				if (!videoMedia) return { ok: false, code: 'MEDIA_MISSING' }
 			}
-			return { ok: true, value: { effective, images: [], videoMedia } }
+			return { ok: true, value: { effective, images: [], contextImages, videoMedia } }
 		}
 
 		if (effective.mode === 'images') {
@@ -299,14 +309,28 @@ export class Coordinator {
 				if (!item) return { ok: false, code: 'MEDIA_MISSING' }
 				images.push(item)
 			}
-			return { ok: true, value: { effective, images, videoMedia: null } }
+			return { ok: true, value: { effective, images, contextImages, videoMedia: null } }
 		}
 
 		if (effective.imageSkipped && !effective.text.trim()) {
 			return { ok: false, code: 'ENDPOINT_NOT_CAPABLE' }
 		}
 		if (!effective.text.trim()) return { ok: false, code: 'EMPTY_INPUT' }
-		return { ok: true, value: { effective, images: [], videoMedia: null } }
+		return { ok: true, value: { effective, images: [], contextImages, videoMedia: null } }
+	}
+
+	private async loadContextImages(draft: Draft, endpoint: Endpoint): Promise<CoordinatorMedia[]> {
+		if (!draft.context.enabled || !endpoint.canProcessImages || !this.deps.getMedia) return []
+		const out: CoordinatorMedia[] = []
+		for (const id of contextImageIds(draft.context)) {
+			try {
+				const item = await this.deps.getMedia(id)
+				if (item) out.push(item)
+			} catch {
+				// Missing context media is skipped; the run itself can still proceed.
+			}
+		}
+		return out
 	}
 
 	private async heartbeat(current: CurrentRun): Promise<void> {
@@ -393,8 +417,15 @@ export class Coordinator {
 		prepared: PreparedRun,
 	): Promise<void> {
 		try {
-			const { effective, images, videoMedia } = prepared
+			const { effective, images, contextImages, videoMedia } = prepared
 			const draft = current.draft
+			if (
+				draft.context.enabled &&
+				contextImageIds(draft.context).length > 0 &&
+				!endpoint.canProcessImages
+			) {
+				current.warnings.push(t('popup.contextImageSkipped'))
+			}
 			const template = effectiveTemplate(settings.roles)
 			const role = findRole(settings.roles, settings.defaults.roleId)
 			const contextText = draft.context.enabled ? draft.context.text : undefined
@@ -468,6 +499,10 @@ export class Coordinator {
 						: draft.input,
 				media: videoMedia ? { mimeType: videoMedia.mimeType, dataUrl: videoMedia.dataUrl } : null,
 				medias: images.map((img) => ({ mimeType: img.mimeType, dataUrl: img.dataUrl })),
+				contextImages: contextImages.map((img) => ({
+					mimeType: img.mimeType,
+					dataUrl: img.dataUrl,
+				})),
 				parts: hasOrdered ? resolvedParts : undefined,
 				thinkingMode: draft.thinking === true ? 'on' : 'off',
 			}
@@ -633,8 +668,25 @@ export class Coordinator {
 		}
 		await this.deps.session.setDraft(tabId, draft)
 		await this.cleanupReplacedMedia(base.input, input)
+		await this.cleanupReplacedContextMedia(base.context, draft.context)
 		this.change()
 		return { ok: true, draft }
+	}
+
+	private async cleanupReplacedContextMedia(
+		previous: DraftContext,
+		next: DraftContext,
+	): Promise<void> {
+		const keep = new Set(contextImageIds(next))
+		const before = contextImageIds(previous)
+		for (const id of before) {
+			if (keep.has(id)) continue
+			try {
+				await this.deps.deleteMedia?.(id)
+			} catch {
+				// media cleanup is best effort
+			}
+		}
 	}
 
 	private async cleanupReplacedMedia(previous: Input, next: Input): Promise<void> {
@@ -702,8 +754,37 @@ export class Coordinator {
 			(draft.input.text ?? '').trim().length > 0 || (draft.manualText ?? '').trim().length > 0
 		const hasMedia = Boolean(draft.input.mediaId || draft.input.videoUrl)
 		const hasResult = Boolean(draft.result)
-		const hasContext = draft.context.enabled && draft.context.text.trim().length > 0
+		const hasContext =
+			draft.context.enabled &&
+			(draft.context.text.trim().length > 0 || contextImageIds(draft.context).length > 0)
 		return !hasText && !hasMedia && !hasResult && !hasContext
+	}
+
+	/** Appends an image to the draft's context without touching the main input. */
+	async addContextImage(tabId: number, mediaId: string): Promise<Ok<{ draft: Draft }> | ApiError> {
+		const now = this.now()
+		const base: Draft = this.deps.session.getDraft(tabId) ?? {
+			input: { kind: 'text', text: '', source: 'typed', edited: false },
+			context: { enabled: false, text: '' },
+			updatedAt: now,
+		}
+		const existing = contextImageIds(base.context)
+		if (existing.includes(mediaId) || existing.length >= MAX_CONTEXT_IMAGES) {
+			try {
+				await this.deps.deleteMedia?.(mediaId)
+			} catch {
+				// best effort
+			}
+			return { ok: true, draft: base }
+		}
+		const draft: Draft = {
+			...base,
+			context: { ...base.context, enabled: true, mediaIds: [...existing, mediaId] },
+			updatedAt: now,
+		}
+		await this.deps.session.setDraft(tabId, draft)
+		this.change()
+		return { ok: true, draft }
 	}
 
 	/** Applies a capture directly to an empty slot or parks it as a PendingCapture. */
@@ -749,12 +830,20 @@ export class Coordinator {
 		}
 		let draft: Draft
 		if (capture.role === 'context') {
+			if (capture.kind === 'image' && capture.mediaId) {
+				await this.addContextImage(tabId, capture.mediaId)
+				return
+			}
 			const text = capture.text ?? ''
 			const joined =
 				appendContext && base.context.text.trim()
 					? base.context.text.trimEnd() + '\n\n' + text
 					: text
-			draft = { ...base, context: { enabled: true, text: joined }, updatedAt: now }
+			draft = {
+				...base,
+				context: { ...base.context, enabled: true, text: joined },
+				updatedAt: now,
+			}
 		} else {
 			const keepIds = capture.mediaId ? new Set([capture.mediaId]) : new Set<string>()
 			if (capture.mediaId) keepIds.add(capture.mediaId)

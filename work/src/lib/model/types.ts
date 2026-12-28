@@ -79,6 +79,8 @@ export interface Input {
 export interface DraftContext {
 	enabled: boolean
 	text: string
+	/** Images attached as reference context (media records in IndexedDB). */
+	mediaIds?: string[]
 }
 
 export type RunState =

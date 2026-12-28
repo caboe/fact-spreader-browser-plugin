@@ -4,6 +4,7 @@ import * as h from './helpers'
 
 type DraftInfo = {
 	input?: { kind?: string; text?: string; mediaId?: string }
+	context?: { enabled?: boolean; text?: string; mediaIds?: string[] }
 	result?: { state?: string; runId?: string; text?: string }
 } | null
 
@@ -211,6 +212,67 @@ test('image picking stores a scaled image in a tab slot and a second pick become
 		await popup.click('[data-testid="pending-replace"]')
 		await expect(popup.locator('[data-testid="pending-dialog"]')).toHaveCount(0)
 		await expect(popup.locator('[data-testid="popup-media-preview"] img')).toBeVisible()
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
+test('context image picking adds an image to context without replacing input, sends it with the check and can remove it', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+		await h.saveEndpoint(
+			popup,
+			h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions', canProcessImages: true }),
+		)
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId,
+			patch: { input: { kind: 'text', text: 'Die Erde ist flach', source: 'typed', edited: true } },
+		})
+
+		// Open the context section and pick an image into it.
+		await popup.click('[data-testid="popup-context-details"] summary')
+		await popup.click('[data-testid="popup-context-imagepick-btn"]')
+		await page.click('#pic')
+
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.context?.mediaIds?.length ?? 0)
+			.toBe(1)
+		const draft = await draftOf(worker, tabId)
+		expect(draft?.context?.enabled).toBe(true)
+		expect(draft?.input?.kind).toBe('text')
+		expect(draft?.input?.text).toBe('Die Erde ist flach')
+		await expect(popup.locator('[data-testid="popup-context-image"] img')).toBeVisible()
+
+		await popup.click('[data-testid="popup-check-btn"]')
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? '')
+			.toBe('FINISHED')
+		const chats = provider.requests.filter((r) => r.url === '/v1/chat/completions')
+		const body = JSON.parse(chats[chats.length - 1].body) as {
+			messages: { role: string; content: unknown }[]
+		}
+		const userContent = body.messages.filter((m) => m.role === 'user').pop()?.content as {
+			type: string
+			text?: string
+		}[]
+		expect(Array.isArray(userContent)).toBe(true)
+		expect(userContent.some((p) => p.type === 'image_url')).toBe(true)
+		expect(userContent.some((p) => p.type === 'text' && p.text === 'Die Erde ist flach')).toBe(true)
+
+		// Removing the thumbnail empties the context again.
+		await popup.click('[data-testid="popup-context-image-remove"]')
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.context?.mediaIds?.length ?? 0)
+			.toBe(0)
+		expect((await draftOf(worker, tabId))?.context?.enabled).toBe(false)
 	} finally {
 		await context.close()
 		await provider.stop()

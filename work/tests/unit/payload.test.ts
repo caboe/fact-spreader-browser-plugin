@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buildPayload, headersFor, parseDataUrl, samplingParams } from '../../src/lib/run/payload'
+import {
+	buildPayload,
+	CONTEXT_IMAGES_LABEL,
+	headersFor,
+	parseDataUrl,
+	samplingParams,
+} from '../../src/lib/run/payload'
 import { defaultSampling } from '../../src/lib/model/schema'
 
 const input = { kind: 'text' as const, text: 'Aussage', source: 'typed' as const, edited: false }
@@ -265,5 +271,45 @@ describe('payload', () => {
 			),
 		)
 		expect(gemini.generationConfig.thinkingConfig).toEqual({ thinkingBudget: -1 })
+	})
+})
+
+describe('context images in payload', () => {
+	const ctx = [{ mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,Q1RY' }]
+
+	it('appends labelled context images for OpenAI text input', () => {
+		const body = JSON.parse(
+			String(buildPayload({ ...base('openai'), contextImages: ctx }).init.body),
+		)
+		const user = body.messages.find((m: { role: string }) => m.role === 'user')
+		expect(user.content).toEqual([
+			{ type: 'text', text: 'Aussage' },
+			{ type: 'text', text: CONTEXT_IMAGES_LABEL },
+			{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,Q1RY' } },
+		])
+	})
+
+	it('omits context images when none are provided', () => {
+		const body = JSON.parse(String(buildPayload(base('openai')).init.body))
+		const user = body.messages.find((m: { role: string }) => m.role === 'user')
+		expect(user.content).toBe('Aussage')
+	})
+
+	it('appends context image blocks for Anthropic and parts for Gemini', () => {
+		const anthropic = JSON.parse(
+			String(buildPayload({ ...base('anthropic'), contextImages: ctx }).init.body),
+		)
+		const aContent = anthropic.messages[0].content
+		expect(aContent[0]).toEqual({ type: 'text', text: 'Aussage' })
+		expect(aContent[1]).toEqual({ type: 'text', text: CONTEXT_IMAGES_LABEL })
+		expect(aContent[2].type).toBe('image')
+		expect(aContent[2].source.data).toBe('Q1RY')
+
+		const gemini = JSON.parse(
+			String(buildPayload({ ...base('gemini'), contextImages: ctx }).init.body),
+		)
+		const parts = gemini.contents[0].parts
+		expect(parts[parts.length - 2]).toEqual({ text: CONTEXT_IMAGES_LABEL })
+		expect(parts[parts.length - 1].inlineData.data).toBe('Q1RY')
 	})
 })

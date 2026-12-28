@@ -126,6 +126,10 @@ const dict: Record<string, string> = {
 	'selection.imagesCount': '+ {count} image(s) selected on the page',
 	'popup.placeholder': 'Type a statement or select text on the page …',
 	'popup.contextLabel': 'Optional Context',
+	'popup.contextPickImage': 'Add image to context',
+	'popup.contextImagesCount': '{count} image(s)',
+	'popup.contextImageSkipped':
+		'This model cannot process images – context images will not be sent.',
 	'popup.contextEmpty': 'empty',
 	'popup.contextPlaceholder':
 		'Provide additional context to help with fact-checking (e.g., time period, location, specific claims to focus on)...',

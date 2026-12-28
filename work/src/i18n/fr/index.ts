@@ -90,6 +90,7 @@ Votre personnage est le philosophe Emmanuel Kant.
 	scientistName: 'Scientifique',
 	satiristName: 'Rationaliste Acerbe',
 	contextMenuImage: '🖼️ Vérifier cette image',
+	contextMenuImageContext: '📌 Ajouter l’image comme contexte',
 	contextMenuText: '🔍 Vérifier le texte marqué',
 	contextMenuContext: '📌 Ajouter comme contexte',
 	howToSelect: 'Comment sélectionner du contenu ?',

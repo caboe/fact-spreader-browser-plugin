@@ -89,6 +89,7 @@ Deine Persona ist der Philosoph Immanuel Kant.
 	scientistName: 'Wissenschaftler',
 	satiristName: 'Scharfsinniger Rationalist',
 	contextMenuImage: '🖼️ Dieses Bild prüfen',
+	contextMenuImageContext: '📌 Bild als Kontext hinzufügen',
 	contextMenuText: '� Markierten Text prüfen',
 	contextMenuContext: '📌 Als Kontext hinzufügen',
 	howToSelect: 'Wie wähle ich Inhalte aus?',

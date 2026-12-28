@@ -30,6 +30,8 @@ export interface ApplyPageSelectionRequest {
 export interface StartImagePickRequest {
 	type: 'startImagePick'
 	tabId: number
+	/** Where the picked image goes: main input (default) or context. */
+	role?: 'input' | 'context'
 }
 export interface StopImagePickRequest {
 	type: 'stopImagePick'

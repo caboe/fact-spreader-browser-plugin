@@ -87,6 +87,7 @@ Your persona is the philosopher Immanuel Kant.
 	scientistName: 'Scientist',
 	satiristName: 'Acerbic Rationalist',
 	contextMenuImage: '🖼️ Fact Check this image',
+	contextMenuImageContext: '📌 Add image as context',
 	contextMenuText: '🔍 Fact Check marked text',
 	contextMenuContext: '📌 Add as Context',
 	howToSelect: 'How to select content?',

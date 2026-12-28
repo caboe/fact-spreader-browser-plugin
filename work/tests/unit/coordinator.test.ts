@@ -254,6 +254,95 @@ describe('run coordinator', () => {
 		expect(secondSystem?.content).not.toContain('--ADDITIONAL CONTEXT--')
 	})
 
+	it('attaches context images to the user turn and preserves them when context text changes', async () => {
+		const bodies: Record<string, unknown>[] = []
+		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			bodies.push(JSON.parse(String(init?.body)))
+			return sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const { coord, session, mediaStore } = await setup(fetchImpl)
+		mediaStore.ctx1 = { mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,Y3R4MQ==' }
+
+		expect(await coord.addContextImage(1, 'ctx1')).toMatchObject({ ok: true })
+		expect(session.getDraft(1)?.context).toEqual({
+			enabled: true,
+			text: '',
+			mediaIds: ['ctx1'],
+		})
+		expect(coord.isSlotEmpty(1)).toBe(false)
+
+		await coord.updateDraft(1, { context: { text: 'Quelle vom 12. Mai', enabled: true } })
+		expect(session.getDraft(1)?.context.mediaIds).toEqual(['ctx1'])
+
+		await coord.startRun(1)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		const userMsg = (bodies[0].messages as { role: string; content: unknown }[]).find(
+			(m) => m.role === 'user',
+		)
+		const parts = userMsg!.content as {
+			type: string
+			text?: string
+			image_url?: { url: string }
+		}[]
+		expect(Array.isArray(parts)).toBe(true)
+		expect(parts[0].text).toBe('Die Erde ist flach')
+		expect(
+			parts.some(
+				(p) => p.type === 'image_url' && p.image_url?.url === 'data:image/jpeg;base64,Y3R4MQ==',
+			),
+		).toBe(true)
+
+		// Maximum of four context images; extra ones are dropped.
+		for (const id of ['c2', 'c3', 'c4', 'c5']) await coord.addContextImage(1, id)
+		expect(session.getDraft(1)?.context.mediaIds).toHaveLength(4)
+
+		await coord.updateDraft(1, { context: { mediaIds: [] } })
+		expect(session.getDraft(1)?.context.mediaIds).toEqual([])
+	})
+
+	it('skips context images for non-vision endpoints with a warning and deletes removed context media', async () => {
+		const bodies: Record<string, unknown>[] = []
+		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			bodies.push(JSON.parse(String(init?.body)))
+			return sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const { session, local, mediaStore } = await setup(fetchImpl)
+		const deleted: string[] = []
+		mediaStore.ctx1 = { mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,Y3R4MQ==' }
+		const coord = new Coordinator(
+			{
+				local,
+				session,
+				fetchImpl,
+				getMedia: async (id) => mediaStore[id] ?? null,
+				deleteMedia: async (id) => {
+					deleted.push(id)
+					delete mediaStore[id]
+				},
+			},
+			{},
+		)
+		seedLocal(local, makeEndpoint({ id: 'e-text', canProcessImages: false }))
+		await coord.init()
+		await session.setDraft(1, {
+			input: { kind: 'text', text: 'Die Erde ist flach', source: 'typed', edited: false },
+			context: { enabled: false, text: '' },
+			updatedAt: 1,
+		})
+
+		await coord.addContextImage(1, 'ctx1')
+		await coord.startRun(1)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		const userMsg = (bodies[0].messages as { role: string; content: unknown }[]).find(
+			(m) => m.role === 'user',
+		)
+		expect(userMsg?.content).toBe('Die Erde ist flach')
+		expect(session.getDraft(1)?.result?.warnings.length).toBeGreaterThan(0)
+
+		await coord.updateDraft(1, { context: { mediaIds: [] } })
+		expect(deleted).toEqual(['ctx1'])
+	})
+
 	it('refuses unsupported media and missing media', async () => {
 		const fetchImpl = vi.fn() as unknown as typeof fetch
 		const { coord, session } = await setup(fetchImpl)

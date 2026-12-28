@@ -133,6 +133,11 @@ function updateContextMenus(): void {
 			contexts: ['image'],
 		})
 		chrome.contextMenus.create({
+			id: 'fact-check-image-context',
+			title: L.contextMenuImageContext,
+			contexts: ['image'],
+		})
+		chrome.contextMenus.create({
 			id: 'fact-check-text',
 			title: L.contextMenuText,
 			contexts: ['selection'],
@@ -166,7 +171,11 @@ try {
 	console.error('Could not register context menus', error)
 }
 
+/** Tracks whether an in-page image pick targets the main input or the context. */
+const imagePickRoles = new Map<number, 'input' | 'context'>()
+
 chrome.tabs.onRemoved.addListener((tabId) => {
+	imagePickRoles.delete(tabId)
 	void coordinator.handleTabRemoved(tabId).catch(() => {})
 	void deleteMediaForTab(tabId).catch(() => {})
 })
@@ -297,6 +306,7 @@ async function loadImageCapture(
 	srcUrl: string,
 	sourceUrl: string,
 	providedDataUrl?: string,
+	role: 'input' | 'context' = 'input',
 ): Promise<{ ok: true } | ApiError> {
 	if (!providedDataUrl) {
 		const scaled = await fetchScaledDataUrl(srcUrl)
@@ -312,6 +322,10 @@ async function loadImageCapture(
 		dataUrl: providedDataUrl,
 		createdAt: Date.now(),
 	})
+	if (role === 'context') {
+		await coordinator.addContextImage(tabId, mediaId)
+		return { ok: true }
+	}
 	await coordinator.applyCapture(tabId, {
 		kind: 'image',
 		mediaId,
@@ -408,6 +422,10 @@ async function handleContextMenu(
 	}
 	if (info.menuItemId === 'fact-check-image') {
 		await loadImageCapture(tabId, info.srcUrl ?? '', url)
+		return
+	}
+	if (info.menuItemId === 'fact-check-image-context') {
+		await loadImageCapture(tabId, info.srcUrl ?? '', url, undefined, 'context')
 		return
 	}
 	if (info.menuItemId === 'fact-check-video') {
@@ -541,9 +559,14 @@ async function handle(
 					: undefined,
 			)
 		}
-		case 'startImagePick':
-			return sendToContent(request.tabId, { type: 'capture:startImagePick' })
+		case 'startImagePick': {
+			imagePickRoles.set(request.tabId, request.role === 'context' ? 'context' : 'input')
+			const started = await sendToContent(request.tabId, { type: 'capture:startImagePick' })
+			if (!started.ok) imagePickRoles.delete(request.tabId)
+			return started
+		}
 		case 'stopImagePick':
+			imagePickRoles.delete(request.tabId)
 			return sendToContent(request.tabId, { type: 'capture:stopImagePick' })
 		case 'listModels': {
 			const draft = findEndpointDraft(request.endpointDraft)
@@ -595,11 +618,14 @@ async function handle(
 			return { ok: false, code: 'UNSUPPORTED' } satisfies ApiError
 		case 'capture:imagePicked': {
 			if (sender.tab?.id === undefined) return { ok: false, code: 'NO_TAB' } satisfies ApiError
+			const role = imagePickRoles.get(sender.tab.id) ?? 'input'
+			imagePickRoles.delete(sender.tab.id)
 			return loadImageCapture(
 				sender.tab.id,
 				request.srcUrl,
 				request.sourceUrl ?? sender.tab.url ?? '',
 				request.dataUrl,
+				role,
 			)
 		}
 	}

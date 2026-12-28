@@ -276,7 +276,13 @@ export function isInput(v: unknown): v is Input {
 }
 
 export function isDraftContext(v: unknown): v is DraftContext {
-	return isRecord(v) && typeof v.enabled === 'boolean' && typeof v.text === 'string'
+	return (
+		isRecord(v) &&
+		typeof v.enabled === 'boolean' &&
+		typeof v.text === 'string' &&
+		(v.mediaIds === undefined ||
+			(Array.isArray(v.mediaIds) && v.mediaIds.every((x) => typeof x === 'string')))
+	)
 }
 
 export function isRunError(v: unknown): v is RunError {

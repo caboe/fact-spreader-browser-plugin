@@ -25,6 +25,8 @@ export interface PayloadOptions {
 	medias?: MediaPayload[] | null
 	/** Ordered interleaved text/image sequence for multi-modal page selections. */
 	parts?: ResolvedPart[] | null
+	/** Reference images supplied as context; sent after the main input in the user turn. */
+	contextImages?: MediaPayload[] | null
 	/** Thinking mode for the request (default: 'off'). 'low' is minimal effort fallback; 'default' sends no thinking flags. */
 	thinkingMode?: 'off' | 'low' | 'on' | 'default'
 }
@@ -33,6 +35,9 @@ export interface BuiltPayload {
 	url: string
 	init: RequestInit
 }
+
+export const CONTEXT_IMAGES_LABEL =
+	'ADDITIONAL CONTEXT IMAGES (reference material to consider alongside the context, not the statement itself):'
 
 export function originOf(url: string): string {
 	return new URL(url).origin
@@ -243,6 +248,9 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 		: images.length > 0 || hasOrdered
 			? 'Bitte prüfe die Aussage im Bild.'
 			: userText
+	const ctxImages = (options.contextImages ?? []).filter(
+		(m): m is MediaPayload & { dataUrl: string } => Boolean(m?.dataUrl),
+	)
 
 	if (apiType === 'anthropic') {
 		const content: unknown[] = []
@@ -274,7 +282,24 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 					},
 				})
 			}
-			content.push({ type: 'text', text: images.length > 0 ? imageText : userText })
+			if (images.length > 0 || userText.trim() || ctxImages.length === 0) {
+				content.push({ type: 'text', text: images.length > 0 ? imageText : userText })
+			}
+		}
+		if (ctxImages.length > 0) {
+			if (content.length === 0 && userText.trim()) content.push({ type: 'text', text: userText })
+			content.push({ type: 'text', text: CONTEXT_IMAGES_LABEL })
+			for (const img of ctxImages) {
+				const parsed = parseDataUrl(img.dataUrl)
+				content.push({
+					type: 'image',
+					source: {
+						type: 'base64',
+						media_type: img.mimeType || parsed.mimeType,
+						data: parsed.data,
+					},
+				})
+			}
 		}
 		const body: Record<string, unknown> = {
 			model,
@@ -333,6 +358,15 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 				})
 			}
 		}
+		if (ctxImages.length > 0) {
+			parts.push({ text: CONTEXT_IMAGES_LABEL })
+			for (const img of ctxImages) {
+				const parsed = parseDataUrl(img.dataUrl)
+				parts.push({
+					inlineData: { mimeType: img.mimeType || parsed.mimeType, data: parsed.data },
+				})
+			}
+		}
 		const generationConfig: Record<string, unknown> = {}
 		if (sampling.temperature.enabled) generationConfig.temperature = sampling.temperature.value
 		if (sampling.top_p.enabled) generationConfig.topP = sampling.top_p.value
@@ -383,6 +417,15 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 			contentParts.push({ type: 'image_url', image_url: { url: img.dataUrl } })
 		}
 		if (contentParts.length > 0) contentParts.unshift({ type: 'text', text: imageText })
+	}
+	if (ctxImages.length > 0) {
+		if (contentParts.length === 0 && userText.trim()) {
+			contentParts.push({ type: 'text', text: userText })
+		}
+		contentParts.push({ type: 'text', text: CONTEXT_IMAGES_LABEL })
+		for (const img of ctxImages) {
+			contentParts.push({ type: 'image_url', image_url: { url: img.dataUrl } })
+		}
 	}
 	const messages: unknown[] = []
 	if (options.rolePlacement === 'system' && systemText)

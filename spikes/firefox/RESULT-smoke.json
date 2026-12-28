@@ -1,0 +1,21 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8731,
+    "startedAt": "2026-12-23T22:15:19.148Z"
+  },
+  "plan": {
+    "run": "smoke",
+    "headless": true,
+    "extDir": "/Users/caboe/project/browser-fact/spikes/firefox/ext",
+    "pbdefault": "unset",
+    "steps": [
+      {
+        "cmd": "version",
+        "delayMs": 800
+      }
+    ]
+  },
+  "results": [],
+  "sseLog": []
+}

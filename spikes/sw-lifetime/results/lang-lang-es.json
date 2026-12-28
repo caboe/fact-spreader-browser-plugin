@@ -1,0 +1,134 @@
+{
+  "variant": "lang",
+  "tag": "lang-lang-es",
+  "note": "S10: --lang flag vs chrome.i18n.getUILanguage()",
+  "runId": "run-lang-lang-es-1798086312746",
+  "durationSec": 2,
+  "serverSpec": {},
+  "launch": {
+    "headless": false,
+    "channel": null,
+    "lang": "es",
+    "args": [
+      "--disable-extensions-except=/Users/caboe/project/browser-fact/spikes/sw-lifetime/extension",
+      "--load-extension=/Users/caboe/project/browser-fact/spikes/sw-lifetime/extension",
+      "--lang=es"
+    ],
+    "userDataDir": "/Users/caboe/project/browser-fact/spikes/sw-lifetime/.profiles/lang-lang-es-1798086312746",
+    "playwrightVersion": "1.57.0"
+  },
+  "timeline": {
+    "launchedAt": 1798086312746,
+    "launchedAtIso": "2026-12-24T04:25:12.746Z",
+    "swFirstSeenAt": 1798086313613,
+    "pageClosedAt": 1798086313772
+  },
+  "extensionId": "ooklpfdbcdjmbcchnnoeoggblkicghhd",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+  "pageInitial": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB",
+    "languages": [
+      "en-GB",
+      "en-US",
+      "en"
+    ],
+    "extensionVersion": "0.0.1"
+  },
+  "workerInitial": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB"
+  },
+  "pagesAfterStart": [
+    "about:blank"
+  ],
+  "pageFinal": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB",
+    "languages": [
+      "en-GB",
+      "en-US",
+      "en"
+    ]
+  },
+  "pagesAtEnd": [
+    "about:blank",
+    "chrome-extension://ooklpfdbcdjmbcchnnoeoggblkicghhd/popup.html"
+  ],
+  "swCountAfterRead": 1,
+  "summary": {
+    "workerStartCount": 1,
+    "workerStarts": [
+      {
+        "at": 1798086313676,
+        "iso": "2026-12-24T04:25:13.676Z",
+        "workerInstanceId": "sw-my125z2b-w9h6kk"
+      }
+    ],
+    "readPageOpenedAt": 1798086316058,
+    "workerStartsBeforeRead": [
+      {
+        "at": 1798086313676,
+        "iso": "2026-12-24T04:25:13.676Z",
+        "workerInstanceId": "sw-my125z2b-w9h6kk"
+      }
+    ],
+    "workerStartsAfterRead": [],
+    "restartDuringRun": false,
+    "chunksSentByServer": 0,
+    "chunksReceivedByWorker": 0,
+    "missingChunkIndices": [],
+    "heartbeatCount": 0,
+    "heartbeatAts": [],
+    "streamEndSeen": false,
+    "streamEndAt": null,
+    "fetchError": null,
+    "workerErrors": [],
+    "logEntryCount": 1,
+    "lastLogAt": 1798086313676,
+    "runStartAt": null,
+    "serverRequestAt": null,
+    "serverClientClosedAt": null,
+    "serverClientClosedEvent": null,
+    "externalSwCountEvents": [],
+    "externalServiceWorkerEvents": [
+      {
+        "at": 1798086313612,
+        "type": "serviceworker-event",
+        "url": "chrome-extension://ooklpfdbcdjmbcchnnoeoggblkicghhd/background.js"
+      }
+    ],
+    "finalSwCountBeforeRead": 1,
+    "finalSwUrls": [
+      "chrome-extension://ooklpfdbcdjmbcchnnoeoggblkicghhd/background.js"
+    ],
+    "readAt": 1798086316038,
+    "workerAliveAtRead": true
+  },
+  "log": [
+    {
+      "at": 1798086313676,
+      "event": "workerStart",
+      "sinceWorkerStartMs": 9,
+      "startedAt": 1798086313667,
+      "workerInstanceId": "sw-my125z2b-w9h6kk"
+    }
+  ],
+  "runRecord": null,
+  "textLength": null,
+  "serverLines": [],
+  "pollEvents": [
+    {
+      "at": 1798086316120,
+      "type": "pages",
+      "urls": [
+        "about:blank",
+        "chrome-extension://ooklpfdbcdjmbcchnnoeoggblkicghhd/popup.html"
+      ]
+    }
+  ],
+  "workerFinal": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB"
+  }
+}

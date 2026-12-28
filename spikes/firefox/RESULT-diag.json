@@ -1,0 +1,63 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8731,
+    "startedAt": "2026-12-23T22:21:29.698Z"
+  },
+  "plan": {
+    "run": "diag",
+    "headless": true,
+    "extDir": "/Users/caboe/project/browser-fact/spikes/firefox/ext",
+    "pbdefault": "unset",
+    "steps": []
+  },
+  "results": [
+    {
+      "seq": 1,
+      "receivedAt": "2026-12-23T22:21:33.192Z",
+      "receivedAtMs": 1798064493192,
+      "kind": "bg-start",
+      "at": 1798064493192,
+      "payload": {
+        "bg": {
+          "id": "bg-my0p6a9s-bxv5ry28",
+          "startedAt": 1798064493184,
+          "startedIso": "2026-12-23T22:21:33.184Z",
+          "href": "moz-extension://404c285f-41d8-490f-ad4a-4b28f1dffb3a/_generated_background_page.html",
+          "isTop": true
+        },
+        "plan": {
+          "run": "diag",
+          "headless": true,
+          "extDir": "/Users/caboe/project/browser-fact/spikes/firefox/ext",
+          "pbdefault": "unset",
+          "steps": []
+        },
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+        "href": "moz-extension://404c285f-41d8-490f-ad4a-4b28f1dffb3a/_generated_background_page.html",
+        "hasOnSuspend": true,
+        "hasOnSuspendCanceled": true
+      }
+    },
+    {
+      "seq": 2,
+      "receivedAt": "2026-12-23T22:21:33.194Z",
+      "receivedAtMs": 1798064493194,
+      "kind": "plan-done",
+      "at": 1798064493194,
+      "payload": {
+        "bg": {
+          "id": "bg-my0p6a9s-bxv5ry28",
+          "startedAt": 1798064493184,
+          "startedIso": "2026-12-23T22:21:33.184Z",
+          "href": "moz-extension://404c285f-41d8-490f-ad4a-4b28f1dffb3a/_generated_background_page.html",
+          "isTop": true
+        },
+        "run": "diag",
+        "at": 1798064493194,
+        "atIso": "2026-12-23T22:21:33.194Z"
+      }
+    }
+  ],
+  "sseLog": []
+}

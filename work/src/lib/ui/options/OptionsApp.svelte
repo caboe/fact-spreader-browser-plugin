@@ -1,0 +1,223 @@
+<script lang="ts">
+	import { onMount } from 'svelte'
+	import OptionsHeader from './OptionsHeader.svelte'
+	import EndpointCard from './EndpointCard.svelte'
+	import EndpointForm from './EndpointForm.svelte'
+	import RoleEditor from './RoleEditor.svelte'
+	import SamplingForm from './SamplingForm.svelte'
+	import RagList from './RagList.svelte'
+	import PrivacyPanel from './PrivacyPanel.svelte'
+	import { t } from '../i18n'
+	import type { Endpoint, FsDefaults, FsRagEndpoints, FsRoles, Settings } from '../../model/types'
+	import { emptyEndpoint } from './templates'
+
+	let snapshot = $state<{ settings: Settings } | null>(null)
+	let errorKey = $state('')
+	let editing = $state<Endpoint | null>(null)
+	let editingNew = $state(false)
+	let intro = $state(false)
+	let version = $state('')
+	let loading = $state(true)
+
+	const settings = $derived(snapshot?.settings ?? null)
+	const rolesKey = $derived(settings ? JSON.stringify(settings.roles) : '')
+	const defaultsKey = $derived(settings ? JSON.stringify(settings.defaults) : '')
+	const ragKey = $derived(settings ? JSON.stringify(settings.ragEndpoints) : '')
+
+	async function load(): Promise<void> {
+		const response = await chrome.runtime.sendMessage({ type: 'getSnapshot', tabId: 0 })
+		if (response?.ok) {
+			snapshot = response
+			loading = false
+		} else {
+			errorKey = response?.code ?? 'STORAGE_ERROR'
+		}
+	}
+
+	async function saveSettings(key: string, value: unknown): Promise<boolean> {
+		errorKey = ''
+		const response = await chrome.runtime.sendMessage({ type: 'saveSettings', key, value })
+		if (!response?.ok) {
+			errorKey = response?.code ?? 'STORAGE_ERROR'
+			return false
+		}
+		await load()
+		return true
+	}
+
+	function startAdd(): void {
+		editing = emptyEndpoint()
+		editingNew = true
+	}
+
+	function startEdit(endpoint: Endpoint): void {
+		editing = JSON.parse(JSON.stringify(endpoint)) as Endpoint
+		editingNew = false
+	}
+
+	async function saveEndpoint(endpoint: Endpoint): Promise<void> {
+		if (!settings) return
+		const exists = settings.endpoints.list.some((entry) => entry.id === endpoint.id)
+		const list = exists
+			? settings.endpoints.list.map((entry) => (entry.id === endpoint.id ? endpoint : entry))
+			: [...settings.endpoints.list, endpoint]
+		const selectedId = settings.endpoints.selectedId ?? endpoint.id
+		const ok = await saveSettings('endpoints', { ...settings.endpoints, list, selectedId })
+		if (ok) editing = null
+	}
+
+	async function selectEndpoint(endpoint: Endpoint): Promise<void> {
+		if (!settings) return
+		await saveSettings('endpoints', { ...settings.endpoints, selectedId: endpoint.id, lastUsedId: endpoint.id })
+	}
+
+	async function deleteEndpoint(endpoint: Endpoint): Promise<void> {
+		if (!settings) return
+		if (!confirm(t('endpoint.deleteConfirm'))) return
+		const list = settings.endpoints.list.filter((entry) => entry.id !== endpoint.id)
+		const selectedId = settings.endpoints.selectedId === endpoint.id ? (list[0]?.id ?? null) : settings.endpoints.selectedId
+		await saveSettings('endpoints', { ...settings.endpoints, list, selectedId })
+		if (editing?.id === endpoint.id) editing = null
+	}
+
+	async function saveRoles(next: FsRoles): Promise<void> {
+		await saveSettings('roles', next)
+	}
+
+	async function saveDefaults(next: FsDefaults): Promise<void> {
+		await saveSettings('defaults', next)
+	}
+
+	async function saveRag(next: FsRagEndpoints): Promise<void> {
+		await saveSettings('ragEndpoints', next)
+	}
+
+	async function dismissIntro(): Promise<void> {
+		if (!settings) return
+		await saveSettings('ui', { ...settings.ui, hasSeenIntroduction: true })
+		intro = false
+		if (location.hash === '#intro') history.replaceState(null, '', location.pathname + location.search)
+	}
+
+	onMount(() => {
+		version = chrome.runtime.getManifest().version
+		intro = location.hash === '#intro'
+		void (async () => {
+			await load()
+			if (settings && !settings.ui.hasSeenIntroduction) intro = true
+		})()
+		const listener = () => void load()
+		chrome.storage.onChanged.addListener(listener)
+		return () => chrome.storage.onChanged.removeListener(listener)
+	})
+</script>
+
+<a class="fs-skip-link" href="#start">{t('a11y.skipToContent')}</a>
+<OptionsHeader />
+
+<main class="fs-page-inner">
+	{#if errorKey}
+		<p class="fs-error" role="alert">{t('error.' + errorKey)}</p>
+	{/if}
+	{#if loading}
+		<p class="fs-muted">{t('state.LOADING')}</p>
+	{/if}
+
+	{#if intro && settings}
+		<section class="fs-card" data-testid="intro" id="intro" aria-label={t('intro.title')}>
+			<h1 class="fs-page-title" style="font-size: clamp(32px, 8vw, 56px)">{t('intro.title')}</h1>
+			<p>{t('intro.body')}</p>
+			<button class="fs-btn fs-btn-primary" type="button" data-testid="intro-start" onclick={() => void dismissIntro()}>
+				{t('intro.start')}
+			</button>
+		</section>
+	{/if}
+
+	{#if settings}
+		<section id="start">
+			<h1 class="fs-page-title" data-testid="options-title">{t('app.title')}</h1>
+			<p>{t('options.tagline')}</p>
+		</section>
+
+		<section id="endpoints" aria-labelledby="endpoints-heading">
+			<h2 id="endpoints-heading">{t('endpoint.section')}</h2>
+			{#if settings.endpoints.list.length === 0}
+				<p class="fs-muted">{t('endpoint.empty')}</p>
+			{/if}
+			<div class="fs-stack">
+				{#each settings.endpoints.list as endpoint (endpoint.id)}
+					<EndpointCard
+						{endpoint}
+						selected={settings.endpoints.selectedId === endpoint.id}
+						onselect={() => void selectEndpoint(endpoint)}
+						onedit={() => startEdit(endpoint)}
+						ondelete={() => void deleteEndpoint(endpoint)}
+					/>
+				{/each}
+			</div>
+			{#if editing}
+				{#key editing.id + ':' + editingNew}
+					<EndpointForm
+						endpoint={editing}
+						isNew={editingNew}
+						existingTitles={settings.endpoints.list.filter((entry) => entry.id !== editing?.id).map((entry) => entry.title)}
+						onsave={saveEndpoint}
+						oncancel={() => (editing = null)}
+					/>
+				{/key}
+			{:else}
+				<button class="fs-btn fs-btn-secondary" type="button" data-testid="endpoint-add" onclick={startAdd}>
+					{t('endpoint.add')}
+				</button>
+			{/if}
+		</section>
+
+		<section id="roles" aria-labelledby="roles-heading">
+			<h2 id="roles-heading">{t('role.section')}</h2>
+			{#key rolesKey}<RoleEditor roles={settings.roles} onsave={saveRoles} />{/key}
+		</section>
+
+		<section id="answer" aria-labelledby="answer-heading">
+			<h2 id="answer-heading">{t('answer.section')}</h2>
+			{#key defaultsKey}<SamplingForm defaults={settings.defaults} roles={settings.roles} onsave={saveDefaults} />{/key}
+		</section>
+
+		<section id="rag" aria-labelledby="rag-heading">
+			<h2 id="rag-heading">{t('rag.section')}</h2>
+			{#key ragKey}<RagList ragEndpoints={settings.ragEndpoints} onsave={saveRag} />{/key}
+		</section>
+
+		<section id="privacy">
+			<PrivacyPanel {version} />
+		</section>
+	{/if}
+</main>
+
+<style>
+	.fs-skip-link {
+		position: absolute;
+		top: -100px;
+		left: 8px;
+		z-index: var(--z-skip);
+		background: var(--surface-raised);
+		padding: 8px 12px;
+	}
+	.fs-skip-link:focus {
+		top: 8px;
+	}
+	main > section {
+		margin-top: 40px;
+	}
+	.fs-stack {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		margin-bottom: 12px;
+	}
+	@media (min-width: 64rem) {
+		.fs-stack {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+		}
+	}
+</style>

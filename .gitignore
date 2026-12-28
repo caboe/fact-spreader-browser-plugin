@@ -1,0 +1,45 @@
+# Dependencies
+node_modules/
+
+# Build outputs & dist folders
+dist/
+dist-*/
+build/
+.svelte-kit/
+.output/
+
+# Archives & releases
+*.zip
+release*/
+
+# Temporary files & caches
+.tmp/
+.profiles/
+.npm-cache/
+*.tmp
+*.log
+*.out
+*.tsbuildinfo
+vite.config.*.timestamp-*
+
+# Test results & Playwright artifacts
+test-results/
+playwright-report/
+blob-report/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor / IDE directories
+.idea/
+.vscode/
+.kilo/
+.kilocode/
+.trae/
+conductor/

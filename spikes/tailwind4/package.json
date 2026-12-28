@@ -1,0 +1,17 @@
+{
+	"name": "tailwind4-spike",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"scripts": {
+		"build": "vite build && SCRIPT_ENTRY=content vite build -c vite.scripts.config.ts && SCRIPT_ENTRY=background vite build -c vite.scripts.config.ts"
+	},
+	"dependencies": {
+		"@sveltejs/vite-plugin-svelte": "^7.4.0",
+		"@tailwindcss/vite": "^4.3.5",
+		"svelte": "^5.63.0",
+		"tailwindcss": "^4.3.5",
+		"typescript": "^7.1.2",
+		"vite": "^8.4.5"
+	}
+}

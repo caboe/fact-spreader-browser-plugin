@@ -1,0 +1,326 @@
+{
+  "variant": "A",
+  "tag": "A",
+  "note": "SSE stream, storage write per chunk, NO heartbeat",
+  "runId": "run-A-1798064086424",
+  "durationSec": 22,
+  "serverSpec": {
+    "mode": "sse",
+    "totalSec": 15,
+    "gapSec": 20
+  },
+  "launch": {
+    "headless": true,
+    "channel": "chromium",
+    "lang": null,
+    "args": [
+      "--disable-extensions-except=/Users/caboe/project/browser-fact/spikes/sw-lifetime/extension",
+      "--load-extension=/Users/caboe/project/browser-fact/spikes/sw-lifetime/extension"
+    ],
+    "userDataDir": "/Users/caboe/project/browser-fact/spikes/sw-lifetime/.profiles/A-1798064086424",
+    "playwrightVersion": "1.57.0"
+  },
+  "timeline": {
+    "launchedAt": 1798064086424,
+    "launchedAtIso": "2026-12-23T22:14:46.424Z",
+    "swFirstSeenAt": 1798064087221,
+    "startSentAt": 1798064087476,
+    "startAckAt": 1798064087479,
+    "pageClosedAt": 1798064087479
+  },
+  "extensionId": "ooklpfdbcdjmbcchnnoeoggblkicghhd",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36",
+  "pageInitial": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB",
+    "languages": [
+      "en-GB",
+      "en-US",
+      "en"
+    ],
+    "extensionVersion": "0.0.1"
+  },
+  "workerInitial": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB"
+  },
+  "startUrl": "http://127.0.0.1:8791/v1/chat/completions?mode=sse&rid=run-A-1798064086424&totalSec=15&gapSec=20",
+  "startResponse": {
+    "ok": true,
+    "runId": "run-A-1798064086424",
+    "variant": "A",
+    "workerInstanceId": "sw-my0oxkzg-wxdmx1",
+    "startedAt": 1798064087479
+  },
+  "pagesAfterStart": [
+    "about:blank"
+  ],
+  "pageFinal": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB",
+    "languages": [
+      "en-GB",
+      "en-US",
+      "en"
+    ]
+  },
+  "pagesAtEnd": [
+    "about:blank",
+    "chrome-extension://ooklpfdbcdjmbcchnnoeoggblkicghhd/popup.html"
+  ],
+  "swCountAfterRead": 1,
+  "summary": {
+    "workerStartCount": 1,
+    "workerStarts": [
+      {
+        "at": 1798064087173,
+        "iso": "2026-12-23T22:14:47.173Z",
+        "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+      }
+    ],
+    "restartDuringRun": false,
+    "chunksSentByServer": 4,
+    "chunksReceivedByWorker": 4,
+    "missingChunkIndices": [],
+    "heartbeatCount": 0,
+    "heartbeatAts": [],
+    "streamEndSeen": true,
+    "streamEndAt": 1798064102691,
+    "fetchError": null,
+    "workerErrors": [],
+    "logEntryCount": 10,
+    "lastLogAt": 1798064102691,
+    "runStartAt": 1798064087479,
+    "serverRequestAt": 1798064087486,
+    "serverClientClosedAt": 1798064102691,
+    "serverClientClosedEvent": {
+      "at": 1798064102691,
+      "event": "responseClosed",
+      "rid": "run-A-1798064086424",
+      "mode": "sse",
+      "sinceRequestMs": 15205,
+      "chunksSent": 4,
+      "normal": true
+    },
+    "externalSwCountEvents": [],
+    "externalServiceWorkerEvents": [],
+    "finalSwCountBeforeRead": 1,
+    "finalSwUrls": [
+      "chrome-extension://ooklpfdbcdjmbcchnnoeoggblkicghhd/background.js"
+    ],
+    "readAt": 1798064109865,
+    "workerAliveAtRead": true
+  },
+  "log": [
+    {
+      "at": 1798064087173,
+      "event": "workerStart",
+      "sinceWorkerStartMs": 9,
+      "startedAt": 1798064087164,
+      "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+    },
+    {
+      "at": 1798064087479,
+      "event": "runStart",
+      "getKeepalive": false,
+      "heartbeatMs": 0,
+      "runId": "run-A-1798064086424",
+      "sinceWorkerStartMs": 315,
+      "url": "http://127.0.0.1:8791/v1/chat/completions?mode=sse&rid=run-A-1798064086424&totalSec=15&gapSec=20",
+      "variant": "A",
+      "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+    },
+    {
+      "at": 1798064087479,
+      "event": "fetchStart",
+      "runId": "run-A-1798064086424",
+      "sinceWorkerStartMs": 315,
+      "url": "http://127.0.0.1:8791/v1/chat/completions?mode=sse&rid=run-A-1798064086424&totalSec=15&gapSec=20",
+      "variant": "A",
+      "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+    },
+    {
+      "at": 1798064087491,
+      "contentType": "text/event-stream; charset=utf-8",
+      "event": "responseHeaders",
+      "runId": "run-A-1798064086424",
+      "sinceWorkerStartMs": 327,
+      "status": 200,
+      "variant": "A",
+      "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+    },
+    {
+      "at": 1798064087869,
+      "bytes": 8,
+      "chunkCount": 1,
+      "chunkIndex": 0,
+      "event": "chunk",
+      "runId": "run-A-1798064086424",
+      "sinceWorkerStartMs": 705,
+      "variant": "A",
+      "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+    },
+    {
+      "at": 1798064087869,
+      "bytes": 16,
+      "chunkCount": 2,
+      "chunkIndex": 1,
+      "event": "chunk",
+      "runId": "run-A-1798064086424",
+      "sinceWorkerStartMs": 705,
+      "variant": "A",
+      "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+    },
+    {
+      "at": 1798064087869,
+      "bytes": 24,
+      "chunkCount": 3,
+      "chunkIndex": 2,
+      "event": "chunk",
+      "runId": "run-A-1798064086424",
+      "sinceWorkerStartMs": 705,
+      "variant": "A",
+      "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+    },
+    {
+      "at": 1798064102491,
+      "bytes": 32,
+      "chunkCount": 4,
+      "chunkIndex": 3,
+      "event": "chunk",
+      "runId": "run-A-1798064086424",
+      "sinceWorkerStartMs": 15327,
+      "variant": "A",
+      "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+    },
+    {
+      "at": 1798064102491,
+      "event": "doneMarker",
+      "runId": "run-A-1798064086424",
+      "sinceWorkerStartMs": 15327,
+      "variant": "A",
+      "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+    },
+    {
+      "at": 1798064102691,
+      "bytes": 840,
+      "chunkCount": 4,
+      "doneSeen": true,
+      "event": "streamEnd",
+      "runId": "run-A-1798064086424",
+      "sinceWorkerStartMs": 15527,
+      "variant": "A",
+      "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+    }
+  ],
+  "runRecord": {
+    "chunkCount": 0,
+    "heartbeatAt": null,
+    "runId": "run-A-1798064086424",
+    "startedAt": 1798064087479,
+    "state": "done",
+    "variant": "A",
+    "workerInstanceId": "sw-my0oxkzg-wxdmx1"
+  },
+  "textLength": 32,
+  "serverLines": [
+    {
+      "at": 1798064087486,
+      "event": "request",
+      "rid": "run-A-1798064086424",
+      "mode": "sse",
+      "sinceRequestMs": 0,
+      "url": "/v1/chat/completions?mode=sse&rid=run-A-1798064086424&totalSec=15&gapSec=20",
+      "bodyBytes": 89
+    },
+    {
+      "at": 1798064087488,
+      "event": "headersSent",
+      "rid": "run-A-1798064086424",
+      "mode": "sse",
+      "sinceRequestMs": 2
+    },
+    {
+      "at": 1798064087540,
+      "event": "chunkSent",
+      "rid": "run-A-1798064086424",
+      "mode": "sse",
+      "sinceRequestMs": 54,
+      "chunkIndex": 0,
+      "finish": null,
+      "sinceResponseMs": 52,
+      "writeReturned": true
+    },
+    {
+      "at": 1798064087640,
+      "event": "chunkSent",
+      "rid": "run-A-1798064086424",
+      "mode": "sse",
+      "sinceRequestMs": 154,
+      "chunkIndex": 1,
+      "finish": null,
+      "sinceResponseMs": 152,
+      "writeReturned": true
+    },
+    {
+      "at": 1798064087739,
+      "event": "chunkSent",
+      "rid": "run-A-1798064086424",
+      "mode": "sse",
+      "sinceRequestMs": 253,
+      "chunkIndex": 2,
+      "finish": null,
+      "sinceResponseMs": 251,
+      "writeReturned": true
+    },
+    {
+      "at": 1798064102490,
+      "event": "chunkSent",
+      "rid": "run-A-1798064086424",
+      "mode": "sse",
+      "sinceRequestMs": 15004,
+      "chunkIndex": 3,
+      "finish": "stop",
+      "sinceResponseMs": 15002,
+      "writeReturned": true
+    },
+    {
+      "at": 1798064102691,
+      "event": "responseEnd",
+      "rid": "run-A-1798064086424",
+      "mode": "sse",
+      "sinceRequestMs": 15205,
+      "chunksSent": 4
+    },
+    {
+      "at": 1798064102691,
+      "event": "responseClosed",
+      "rid": "run-A-1798064086424",
+      "mode": "sse",
+      "sinceRequestMs": 15205,
+      "chunksSent": 4,
+      "normal": true
+    }
+  ],
+  "pollEvents": [
+    {
+      "at": 1798064087722,
+      "type": "pages",
+      "urls": [
+        "about:blank",
+        "chrome-extension://ooklpfdbcdjmbcchnnoeoggblkicghhd/popup.html"
+      ]
+    },
+    {
+      "at": 1798064088224,
+      "type": "pages",
+      "urls": [
+        "about:blank"
+      ]
+    }
+  ],
+  "workerFinal": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB"
+  }
+}

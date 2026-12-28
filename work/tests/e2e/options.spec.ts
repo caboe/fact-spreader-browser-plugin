@@ -1,0 +1,184 @@
+import { test, expect } from '@playwright/test'
+import { FakeProvider } from '../support/FakeProvider'
+import * as h from './helpers'
+
+async function settingsOf(worker: import('@playwright/test').Worker): Promise<{ settings: Record<string, unknown> }> {
+	return worker.evaluate(async () => {
+		const raw = await chrome.storage.local.get(['fs:endpoints', 'fs:roles', 'fs:defaults', 'fs:ragEndpoints', 'fs:ui'])
+		return { settings: raw }
+	})
+}
+
+test('first install opens the options intro and dismissing stores hasSeenIntroduction in fs:ui', async () => {
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		await expect.poll(() => context.pages().map((p) => p.url()).join('|')).toContain('options.html#intro')
+		const page = context.pages().find((p) => p.url().includes('options.html'))!
+		await expect(page.locator('[data-testid="intro"]')).toBeVisible()
+		await page.click('[data-testid="intro-start"]')
+		await expect(page.locator('[data-testid="intro"]')).toHaveCount(0)
+		const state = await settingsOf(worker)
+		expect((state.settings['fs:ui'] as { hasSeenIntroduction: boolean }).hasSeenIntroduction).toBe(true)
+		expect((await h.send(page, { type: 'getSnapshot', tabId: 0 })).ok).toBe(true)
+		expect(extensionId.length).toBeGreaterThan(0)
+	} finally {
+		await context.close()
+	}
+})
+
+test('endpoint form: template, model fetch, test and save', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto('chrome-extension://' + extensionId + '/options.html')
+		await page.click('[data-testid="endpoint-add"]')
+		await page.selectOption('[data-testid="endpoint-template"]', 'openRouter')
+		await expect(page.locator('[data-testid="endpoint-title"]')).toHaveValue('OpenRouter')
+		await page.fill('[data-testid="endpoint-url"]', provider.baseUrl + '/v1/chat/completions')
+		await page.fill('[data-testid="endpoint-model"]', 'fake-model')
+
+		await page.click('[data-testid="endpoint-load-models"]')
+		await expect(page.locator('[data-testid="model-picker"]')).toBeVisible()
+		await page.click('[data-testid="endpoint-test"]')
+		await expect(page.locator('[data-testid="endpoint-form"]')).toContainText('ms')
+
+		await page.click('[data-testid="endpoint-save"]')
+		await expect.poll(async () => {
+			const state = await settingsOf(worker)
+			const endpoints = state.settings['fs:endpoints'] as { list: unknown[]; selectedId: string }
+			return endpoints.list.length
+		}).toBe(1)
+		const state = await settingsOf(worker)
+		const endpoints = state.settings['fs:endpoints'] as { list: { title: string; url: string; model: string }[] }
+		expect(endpoints.list[0].title).toBe('OpenRouter')
+		expect(endpoints.list[0].url).toBe(provider.baseUrl + '/v1/chat/completions')
+
+		await page.click('[data-testid="endpoint-edit"]')
+		await page.fill('[data-testid="endpoint-title"]', 'Umbenannt')
+		await page.click('[data-testid="endpoint-save"]')
+		await expect.poll(async () => {
+			const s = await settingsOf(worker)
+			return ((s.settings['fs:endpoints'] as { list: { title: string }[] }).list[0]).title
+		}).toBe('Umbenannt')
+
+		page.once('dialog', (dialog) => void dialog.accept())
+		await page.click('[data-testid="endpoint-remove"]')
+		await expect.poll(async () => {
+			const s = await settingsOf(worker)
+			return ((s.settings['fs:endpoints'] as { list: unknown[] }).list).length
+		}).toBe(0)
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
+test('models load automatically once a provider URL is entered', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto('chrome-extension://' + extensionId + '/options.html')
+		await page.click('[data-testid="endpoint-add"]')
+		await expect(page.locator('[data-testid="model-picker"]')).toHaveCount(0)
+
+		// No click on "Load models": entering the URL alone must fetch all models.
+		await page.fill('[data-testid="endpoint-url"]', provider.baseUrl + '/v1/chat/completions')
+		const picker = page.locator('[data-testid="model-picker"]')
+		await expect(picker).toBeVisible()
+		await expect(picker.locator('option')).toHaveCount(2)
+		await expect(page.locator('[data-testid="endpoint-model"]')).toHaveValue('fake-model')
+
+		// Changing the model directory URL reloads automatically as well.
+		provider.routes.set('/custom/models', (_req, res) => provider.json(res, 200, { data: [{ id: 'custom-1' }, { id: 'custom-2' }, { id: 'custom-3' }] }))
+		await page.fill('[data-testid="endpoint-models-url"]', provider.baseUrl + '/custom/models')
+		await expect(picker.locator('option')).toHaveCount(3)
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
+test('roles: override, restore, custom role and template placeholder warning', async () => {
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		page.on('dialog', (dialog) => void dialog.accept())
+		await page.goto('chrome-extension://' + extensionId + '/options.html')
+
+		await page.fill('#role-text-scientist', 'Meine geänderte Rolle')
+		await page.click('[data-testid="role-save-scientist"]')
+		await expect.poll(async () => {
+			const s = await settingsOf(worker)
+			return (s.settings['fs:roles'] as { overrides: Record<string, string> }).overrides.scientist
+		}).toBe('Meine geänderte Rolle')
+
+		await page.click('[data-testid="role-restore-scientist"]')
+		await expect.poll(async () => {
+			const s = await settingsOf(worker)
+			return (s.settings['fs:roles'] as { overrides: Record<string, string> }).overrides.scientist ?? null
+		}).toBeNull()
+
+		await page.click('[data-testid="role-add"]')
+		await page.fill('#role-id-0', 'meine-rolle')
+		await page.fill('#role-role-0', 'Eigener Rollentext')
+		await page.click('[data-testid="role-save-custom"]')
+		await expect.poll(async () => {
+			const s = await settingsOf(worker)
+			return (s.settings['fs:roles'] as { custom: { id: string }[] }).custom.length
+		}).toBe(1)
+
+		await page.fill('[data-testid="role-template"]', 'Vorlage ohne Platzhalter')
+		await expect(page.locator('[data-testid="role-template-warning"]')).toBeVisible()
+		await page.click('[data-testid="role-template-save"]')
+		await expect.poll(async () => {
+			const s = await settingsOf(worker)
+			return (s.settings['fs:roles'] as { templateOverride?: string }).templateOverride
+		}).toBe('Vorlage ohne Platzhalter')
+		await page.click('[data-testid="role-template-restore"]')
+		await expect.poll(async () => {
+			const s = await settingsOf(worker)
+			return (s.settings['fs:roles'] as { templateOverride?: string }).templateOverride ?? null
+		}).toBeNull()
+	} finally {
+		await context.close()
+	}
+})
+
+test('sampling, word count, default role and RAG duplicate check', async () => {
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto('chrome-extension://' + extensionId + '/options.html')
+		await page.fill('[data-testid="word-count-input"]', '42')
+		await page.selectOption('[data-testid="default-role-select"]', 'scientist')
+		await page.locator('[data-testid="sampling-temperature"] input[type="checkbox"]').uncheck()
+		await page.click('[data-testid="sampling-save"]')
+		await expect.poll(async () => {
+			const s = await settingsOf(worker)
+			return (s.settings['fs:defaults'] as { wordCount: number }).wordCount
+		}).toBe(42)
+		const s = await settingsOf(worker)
+		const defaults = s.settings['fs:defaults'] as { roleId: string; sampling: { temperature: { enabled: boolean } } }
+		expect(defaults.roleId).toBe('scientist')
+		expect(defaults.sampling.temperature.enabled).toBe(false)
+
+		await page.click('[data-testid="rag-add"]')
+		const cards = page.locator('[data-testid="rag-card"]')
+		await expect(cards).toHaveCount(1)
+		await cards.nth(0).locator('input').nth(0).fill('Wissen')
+		await cards.nth(0).locator('input').nth(1).fill('https://rag.example.com/rag/query')
+		await page.click('[data-testid="rag-save"]')
+
+		await page.click('[data-testid="rag-add"]')
+		await expect(cards).toHaveCount(2)
+		await cards.nth(1).locator('input').nth(0).fill('Wissen')
+		await page.click('[data-testid="rag-save"]')
+		await expect(page.locator('[data-testid="rag-error"]')).toBeVisible()
+	} finally {
+		await context.close()
+	}
+})

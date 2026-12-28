@@ -1,0 +1,870 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8731,
+    "startedAt": "2026-12-23T22:22:09.217Z"
+  },
+  "plan": {
+    "run": "A",
+    "headless": true,
+    "extDir": "/Users/caboe/project/browser-fact/spikes/firefox/ext",
+    "pbdefault": "unset",
+    "steps": [
+      {
+        "cmd": "version",
+        "delayMs": 800
+      },
+      {
+        "cmd": "s7",
+        "delayMs": 800
+      },
+      {
+        "cmd": "s8",
+        "delayMs": 800
+      }
+    ]
+  },
+  "results": [
+    {
+      "seq": 1,
+      "receivedAt": "2026-12-23T22:22:10.111Z",
+      "receivedAtMs": 1798064530111,
+      "kind": "bg-start",
+      "at": 1798064530111,
+      "payload": {
+        "bg": {
+          "id": "bg-my0p72rb-d902v4td",
+          "startedAt": 1798064530104,
+          "startedIso": "2026-12-23T22:22:10.104Z",
+          "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/_generated_background_page.html",
+          "isTop": true
+        },
+        "plan": {
+          "run": "A",
+          "headless": true,
+          "extDir": "/Users/caboe/project/browser-fact/spikes/firefox/ext",
+          "pbdefault": "unset",
+          "steps": [
+            {
+              "cmd": "version",
+              "delayMs": 800
+            },
+            {
+              "cmd": "s7",
+              "delayMs": 800
+            },
+            {
+              "cmd": "s8",
+              "delayMs": 800
+            }
+          ]
+        },
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+        "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/_generated_background_page.html",
+        "hasOnSuspend": true,
+        "hasOnSuspendCanceled": true
+      }
+    },
+    {
+      "seq": 2,
+      "receivedAt": "2026-12-23T22:22:10.923Z",
+      "receivedAtMs": 1798064530923,
+      "kind": "version",
+      "at": 1798064530924,
+      "payload": {
+        "bg": {
+          "id": "bg-my0p72rb-d902v4td",
+          "startedAt": 1798064530104,
+          "startedIso": "2026-12-23T22:22:10.104Z",
+          "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/_generated_background_page.html",
+          "isTop": true
+        },
+        "run": "A",
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+        "appVersion": "5.0 (Macintosh)",
+        "platform": "MacIntel",
+        "vendor": "",
+        "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/_generated_background_page.html",
+        "isTop": true,
+        "hasDocument": true,
+        "docTitle": "",
+        "hasBrowser": true,
+        "hasChrome": true,
+        "apis": {
+          "indexedDB": "object",
+          "Blob": "function",
+          "fetch": "function",
+          "createImageBitmap": "function",
+          "OffscreenCanvas": "function",
+          "OffscreenCanvasConvertToBlob": "function",
+          "OffscreenCanvasToBlob": "function",
+          "storageSession": "object",
+          "storageLocal": "object",
+          "runtimeOnSuspend": true,
+          "runtimeOnSuspendCanceled": true,
+          "alarms": "undefined",
+          "runtimeOpenOptionsPage": "function",
+          "windowsCreate": "function",
+          "extensionIsAllowedIncognitoAccess": "function"
+        },
+        "manifest": {
+          "author": null,
+          "browser_specific_settings": {
+            "gecko": {
+              "admin_install_only": null,
+              "data_collection_permissions": null,
+              "id": "fact-spike@fact.local",
+              "strict_max_version": null,
+              "strict_min_version": "115.0",
+              "update_url": null
+            },
+            "gecko_android": null
+          },
+          "description": null,
+          "developer": null,
+          "homepage_url": null,
+          "install_origins": null,
+          "manifest_version": 3,
+          "name": "fact-spike",
+          "short_name": null,
+          "version": "0.0.1",
+          "background": {
+            "page": null,
+            "preferred_environment": null,
+            "scripts": [
+              "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/lib.js",
+              "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/background.js"
+            ],
+            "service_worker": null,
+            "type": null
+          },
+          "content_scripts": null,
+          "content_security_policy": null,
+          "granted_host_permissions": false,
+          "hidden": false,
+          "host_permissions": [
+            "<all_urls>"
+          ],
+          "icons": null,
+          "incognito": "spanning",
+          "minimum_chrome_version": null,
+          "minimum_opera_version": null,
+          "optional_host_permissions": [],
+          "optional_permissions": [],
+          "options_page": null,
+          "options_ui": {
+            "browser_style": false,
+            "open_in_tab": true,
+            "page": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html"
+          },
+          "permissions": [
+            "storage",
+            "tabs"
+          ],
+          "sandbox": null,
+          "web_accessible_resources": null,
+          "action": null,
+          "builtin_widget": null,
+          "commands": null,
+          "chrome_settings_overrides": null,
+          "devtools_page": null,
+          "omnibox": null,
+          "page_action": null,
+          "sidebar_action": null,
+          "chrome_url_overrides": null,
+          "declarative_net_request": null,
+          "default_locale": null,
+          "l10n_resources": null,
+          "protocol_handlers": null,
+          "theme_experiment": null,
+          "experiment_apis": null,
+          "applications": {
+            "gecko": {
+              "admin_install_only": null,
+              "data_collection_permissions": null,
+              "id": "fact-spike@fact.local",
+              "strict_max_version": null,
+              "strict_min_version": "115.0",
+              "update_url": null
+            },
+            "gecko_android": null
+          }
+        },
+        "browserInfo": {
+          "name": "Firefox",
+          "vendor": "Mozilla",
+          "version": "161.0.1",
+          "buildID": "20261130185826"
+        },
+        "platformInfo": {
+          "os": "mac",
+          "arch": "arm64"
+        },
+        "incognitoAllowedFromBackground": false,
+        "backgroundLog": [],
+        "s7b": {
+          "steps": [],
+          "hasCreateImageBitmap": true,
+          "hasOffscreenCanvas": true,
+          "has2dContext": true,
+          "hasConvertToBlob": true,
+          "hasToBlobOnOffscreen": "function",
+          "hasToDataURLOnOffscreen": "undefined",
+          "fetchStatus": 200,
+          "srcBlob": {
+            "size": 7831,
+            "type": "image/png"
+          },
+          "bitmap": {
+            "width": 64,
+            "height": 64
+          },
+          "drawn": true,
+          "outBlob": {
+            "size": 758,
+            "type": "image/jpeg",
+            "isBlob": true
+          },
+          "jpegBitmap": {
+            "width": 32,
+            "height": 24
+          },
+          "resizedBitmap": {
+            "width": 8,
+            "height": 8
+          },
+          "ms": 9,
+          "ok": true
+        }
+      }
+    },
+    {
+      "seq": 3,
+      "receivedAt": "2026-12-23T22:22:11.781Z",
+      "receivedAtMs": 1798064531781,
+      "kind": "probe-normal",
+      "at": 1798064531780,
+      "payload": {
+        "ctx": "normal",
+        "run": "A",
+        "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=normal&run=A&t=1798064531741",
+        "isTop": true,
+        "referrer": null,
+        "visibility": "hidden",
+        "title": "fact-spike options",
+        "hasBrowserApi": true,
+        "hasChromeApi": true,
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+        "secureContext": true,
+        "indexedDBType": "object",
+        "at": 1798064531771,
+        "extApis": true,
+        "extId": "fact-spike@fact.local",
+        "incognitoAllowed": false,
+        "tabId": 2,
+        "tabIncognito": false,
+        "windowId": 3,
+        "windowType": "normal",
+        "windowIncognito": false,
+        "sessionKeys": [
+          "s7_marker_normal",
+          "fs:drafts"
+        ],
+        "seesNormalMarker": true,
+        "seesNormalDraft": true,
+        "seesPrivateMarker": false,
+        "normalMarker": {
+          "id": "marker-my0p740c-7wnj1n54",
+          "bg": "bg-my0p72rb-d902v4td",
+          "at": 1798064531724,
+          "ctx": "background-normal"
+        },
+        "privateMarker": null,
+        "draftKeys": [
+          "1"
+        ],
+        "idbIds": [
+          "media-normal-A"
+        ],
+        "normalRecord": {
+          "id": "media-normal-A",
+          "tabId": 1,
+          "createdAt": 1798064531726,
+          "note": "normal",
+          "hasBlobProp": true,
+          "isBlob": true,
+          "blobSize": 12,
+          "blobType": "image/png"
+        },
+        "privateRecord": null
+      }
+    },
+    {
+      "seq": 4,
+      "receivedAt": "2026-12-23T22:22:38.306Z",
+      "receivedAtMs": 1798064558306,
+      "kind": "s7",
+      "at": 1798064558305,
+      "payload": {
+        "run": "A",
+        "bg": {
+          "id": "bg-my0p72rb-d902v4td",
+          "startedAt": 1798064530104,
+          "startedIso": "2026-12-23T22:22:10.104Z",
+          "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/_generated_background_page.html",
+          "isTop": true
+        },
+        "margin": null,
+        "capabilities": {
+          "storageSession": "object",
+          "storageSessionGet": "function",
+          "indexedDB": "object",
+          "windowsCreate": "function"
+        },
+        "normalWrite": {
+          "sessionKeys": [
+            "s7_marker_normal",
+            "fs:drafts"
+          ],
+          "markerSeen": true,
+          "markerMatches": true,
+          "draftSeen": true,
+          "draftKeys": [
+            "1"
+          ]
+        },
+        "normalIdb": {
+          "record": {
+            "id": "media-normal-A",
+            "tabId": 1,
+            "createdAt": 1798064531726,
+            "note": "normal",
+            "hasBlobProp": true,
+            "isBlob": true,
+            "blobSize": 12,
+            "blobType": "image/png"
+          },
+          "allIds": [
+            "media-normal-A"
+          ]
+        },
+        "windowsBefore": [
+          {
+            "id": 3,
+            "type": "normal",
+            "incognito": false,
+            "focused": true,
+            "tabs": [
+              {
+                "id": 1,
+                "url": "about:blank",
+                "title": "Neuer Tab",
+                "incognito": false,
+                "active": true
+              }
+            ]
+          }
+        ],
+        "normalProbe": {
+          "ctx": "normal",
+          "incognito": false,
+          "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=normal&run=A&t=1798064531741",
+          "error": null,
+          "windowId": 3,
+          "windowType": "normal",
+          "windowIncognito": false,
+          "tabId": 2,
+          "tabUrl": "about:blank",
+          "tabIncognito": false,
+          "probeReport": {
+            "ctx": "normal",
+            "run": "A",
+            "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=normal&run=A&t=1798064531741",
+            "isTop": true,
+            "referrer": null,
+            "visibility": "hidden",
+            "title": "fact-spike options",
+            "hasBrowserApi": true,
+            "hasChromeApi": true,
+            "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+            "secureContext": true,
+            "indexedDBType": "object",
+            "at": 1798064531771,
+            "extApis": true,
+            "extId": "fact-spike@fact.local",
+            "incognitoAllowed": false,
+            "tabId": 2,
+            "tabIncognito": false,
+            "windowId": 3,
+            "windowType": "normal",
+            "windowIncognito": false,
+            "sessionKeys": [
+              "s7_marker_normal",
+              "fs:drafts"
+            ],
+            "seesNormalMarker": true,
+            "seesNormalDraft": true,
+            "seesPrivateMarker": false,
+            "normalMarker": {
+              "id": "marker-my0p740c-7wnj1n54",
+              "bg": "bg-my0p72rb-d902v4td",
+              "at": 1798064531724,
+              "ctx": "background-normal"
+            },
+            "privateMarker": null,
+            "draftKeys": [
+              "1"
+            ],
+            "idbIds": [
+              "media-normal-A"
+            ],
+            "normalRecord": {
+              "id": "media-normal-A",
+              "tabId": 1,
+              "createdAt": 1798064531726,
+              "note": "normal",
+              "hasBlobProp": true,
+              "isBlob": true,
+              "blobSize": 12,
+              "blobType": "image/png"
+            },
+            "privateRecord": null,
+            "postResult": {
+              "ok": true,
+              "status": 200
+            }
+          },
+          "messageFrom": {
+            "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=normal&run=A&t=1798064531741",
+            "tab": {
+              "id": 2,
+              "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=normal&run=A&t=1798064531741",
+              "incognito": false
+            }
+          },
+          "timedOut": false
+        },
+        "privateProbe": {
+          "ctx": "private",
+          "incognito": true,
+          "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=private&run=A&t=1798064531786",
+          "error": "Extension does not have permission for incognito mode",
+          "windowId": null,
+          "windowType": null,
+          "windowIncognito": null,
+          "tabId": null,
+          "tabUrl": null,
+          "tabIncognito": null,
+          "probeReport": null,
+          "messageFrom": null,
+          "timedOut": true
+        },
+        "crossCheck": {
+          "sessionKeys": [
+            "s7_marker_normal",
+            "fs:drafts"
+          ],
+          "bgSeesPrivateMarker": false,
+          "privateMarkerValue": null,
+          "bgSeesNormalMarker": true,
+          "normalMarkerValue": {
+            "id": "marker-my0p740c-7wnj1n54",
+            "bg": "bg-my0p72rb-d902v4td",
+            "at": 1798064531724,
+            "ctx": "background-normal"
+          },
+          "idbIds": [
+            "media-normal-A"
+          ],
+          "idbHasPrivate": false,
+          "idbHasNormal": true,
+          "privateRecord": null
+        },
+        "windowsAfterPrivate": [
+          {
+            "id": 3,
+            "type": "normal",
+            "incognito": false,
+            "focused": true,
+            "tabs": [
+              {
+                "id": 1,
+                "url": "about:blank",
+                "title": "Neuer Tab",
+                "incognito": false,
+                "active": true
+              }
+            ]
+          }
+        ],
+        "afterClose": {
+          "sessionKeys": [
+            "s7_marker_normal",
+            "fs:drafts"
+          ],
+          "seesPrivateMarker": false,
+          "privateMarkerValue": null,
+          "seesNormalMarker": true,
+          "idbIds": [
+            "media-normal-A"
+          ],
+          "idbHasPrivate": false,
+          "idbHasNormal": true
+        },
+        "windowsAtEnd": [
+          {
+            "id": 3,
+            "type": "normal",
+            "incognito": false,
+            "focused": true,
+            "tabs": [
+              {
+                "id": 1,
+                "url": "about:blank",
+                "title": "Neuer Tab",
+                "incognito": false,
+                "active": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "seq": 5,
+      "receivedAt": "2026-12-23T22:22:40.178Z",
+      "receivedAtMs": 1798064560178,
+      "kind": "probe-s8-caller",
+      "at": 1798064560176,
+      "payload": {
+        "ctx": "s8-caller",
+        "run": "A",
+        "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=s8-caller&run=A&t=1798064559111",
+        "isTop": true,
+        "referrer": null,
+        "visibility": "hidden",
+        "title": "fact-spike options",
+        "hasBrowserApi": true,
+        "hasChromeApi": true,
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+        "secureContext": true,
+        "indexedDBType": "object",
+        "at": 1798064559157,
+        "extApis": true,
+        "extId": "fact-spike@fact.local",
+        "incognitoAllowed": false,
+        "tabId": 3,
+        "tabIncognito": false,
+        "windowId": 3,
+        "windowType": "normal",
+        "windowIncognito": false,
+        "sessionKeys": [
+          "s7_marker_normal",
+          "fs:drafts"
+        ],
+        "seesNormalMarker": true,
+        "seesNormalDraft": true,
+        "seesPrivateMarker": false,
+        "normalMarker": {
+          "id": "marker-my0p740c-7wnj1n54",
+          "bg": "bg-my0p72rb-d902v4td",
+          "at": 1798064531724,
+          "ctx": "background-normal"
+        },
+        "privateMarker": null,
+        "draftKeys": [
+          "1"
+        ],
+        "idbIds": [
+          "media-normal-A"
+        ],
+        "normalRecord": {
+          "id": "media-normal-A",
+          "tabId": 1,
+          "createdAt": 1798064531726,
+          "note": "normal",
+          "hasBlobProp": true,
+          "isBlob": true,
+          "blobSize": 12,
+          "blobType": "image/png"
+        },
+        "privateRecord": null,
+        "preSnapSent": true,
+        "openOptionsPage": {
+          "ok": true,
+          "returned": "undefined",
+          "at": 1798064560176
+        }
+      }
+    },
+    {
+      "seq": 6,
+      "receivedAt": "2026-12-23T22:22:40.218Z",
+      "receivedAtMs": 1798064560218,
+      "kind": "probe-options-page",
+      "at": 1798064560217,
+      "payload": {
+        "ctx": null,
+        "run": "",
+        "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html",
+        "isTop": true,
+        "referrer": null,
+        "visibility": "visible",
+        "title": "fact-spike options",
+        "hasBrowserApi": true,
+        "hasChromeApi": true,
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+        "secureContext": true,
+        "indexedDBType": "object",
+        "at": 1798064560209,
+        "extApis": true,
+        "extId": "fact-spike@fact.local",
+        "incognitoAllowed": false,
+        "tabId": 1,
+        "tabIncognito": false,
+        "windowId": 3,
+        "windowType": "normal",
+        "windowIncognito": false,
+        "sessionKeys": [
+          "s7_marker_normal",
+          "fs:drafts"
+        ],
+        "seesNormalMarker": true,
+        "seesNormalDraft": true,
+        "seesPrivateMarker": false,
+        "normalMarker": {
+          "id": "marker-my0p740c-7wnj1n54",
+          "bg": "bg-my0p72rb-d902v4td",
+          "at": 1798064531724,
+          "ctx": "background-normal"
+        },
+        "privateMarker": null,
+        "draftKeys": [
+          "1"
+        ],
+        "idbIds": [
+          "media-normal-A"
+        ],
+        "normalRecord": null,
+        "privateRecord": null
+      }
+    },
+    {
+      "seq": 7,
+      "receivedAt": "2026-12-23T22:22:41.994Z",
+      "receivedAtMs": 1798064561994,
+      "kind": "s8",
+      "at": 1798064561992,
+      "payload": {
+        "run": "A",
+        "bg": {
+          "id": "bg-my0p72rb-d902v4td",
+          "startedAt": 1798064530104,
+          "startedIso": "2026-12-23T22:22:10.104Z",
+          "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/_generated_background_page.html",
+          "isTop": true
+        },
+        "manifestOptionsUi": {
+          "browser_style": false,
+          "open_in_tab": true,
+          "page": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html"
+        },
+        "runtimeOpenOptionsPage": "function",
+        "snapBefore": [
+          {
+            "id": 3,
+            "type": "normal",
+            "incognito": false,
+            "focused": true,
+            "tabs": [
+              {
+                "id": 1,
+                "url": "about:blank",
+                "title": "Neuer Tab",
+                "incognito": false,
+                "active": true
+              }
+            ]
+          }
+        ],
+        "caller": {
+          "ctx": "s8-caller",
+          "incognito": false,
+          "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=s8-caller&run=A&t=1798064559111",
+          "error": null,
+          "windowId": 3,
+          "windowType": "normal",
+          "windowIncognito": false,
+          "tabId": 3,
+          "tabUrl": "about:blank",
+          "tabIncognito": false,
+          "probeReport": {
+            "ctx": "s8-caller",
+            "run": "A",
+            "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=s8-caller&run=A&t=1798064559111",
+            "isTop": true,
+            "referrer": null,
+            "visibility": "hidden",
+            "title": "fact-spike options",
+            "hasBrowserApi": true,
+            "hasChromeApi": true,
+            "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+            "secureContext": true,
+            "indexedDBType": "object",
+            "at": 1798064559157,
+            "extApis": true,
+            "extId": "fact-spike@fact.local",
+            "incognitoAllowed": false,
+            "tabId": 3,
+            "tabIncognito": false,
+            "windowId": 3,
+            "windowType": "normal",
+            "windowIncognito": false,
+            "sessionKeys": [
+              "s7_marker_normal",
+              "fs:drafts"
+            ],
+            "seesNormalMarker": true,
+            "seesNormalDraft": true,
+            "seesPrivateMarker": false,
+            "normalMarker": {
+              "id": "marker-my0p740c-7wnj1n54",
+              "bg": "bg-my0p72rb-d902v4td",
+              "at": 1798064531724,
+              "ctx": "background-normal"
+            },
+            "privateMarker": null,
+            "draftKeys": [
+              "1"
+            ],
+            "idbIds": [
+              "media-normal-A"
+            ],
+            "normalRecord": {
+              "id": "media-normal-A",
+              "tabId": 1,
+              "createdAt": 1798064531726,
+              "note": "normal",
+              "hasBlobProp": true,
+              "isBlob": true,
+              "blobSize": 12,
+              "blobType": "image/png"
+            },
+            "privateRecord": null,
+            "preSnapSent": true,
+            "openOptionsPage": {
+              "ok": true,
+              "returned": "undefined",
+              "at": 1798064560176
+            },
+            "postResult": {
+              "ok": true,
+              "status": 200
+            }
+          },
+          "messageFrom": {
+            "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=s8-caller&run=A&t=1798064559111",
+            "tab": {
+              "id": 3,
+              "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=s8-caller&run=A&t=1798064559111",
+              "incognito": false
+            }
+          },
+          "timedOut": false
+        },
+        "snapPreOpen": [
+          {
+            "id": 3,
+            "type": "normal",
+            "incognito": false,
+            "focused": true,
+            "tabs": [
+              {
+                "id": 1,
+                "url": "about:blank",
+                "title": "Neuer Tab",
+                "incognito": false,
+                "active": true
+              },
+              {
+                "id": 3,
+                "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=s8-caller&run=A&t=1798064559111",
+                "title": "fact-spike options",
+                "incognito": false,
+                "active": false
+              }
+            ]
+          }
+        ],
+        "snapAfter": [
+          {
+            "id": 3,
+            "type": "normal",
+            "incognito": false,
+            "focused": true,
+            "tabs": [
+              {
+                "id": 1,
+                "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html",
+                "title": "fact-spike options",
+                "incognito": false,
+                "active": true
+              },
+              {
+                "id": 3,
+                "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=s8-caller&run=A&t=1798064559111",
+                "title": "fact-spike options",
+                "incognito": false,
+                "active": false
+              }
+            ]
+          }
+        ],
+        "analysis": {
+          "newTabs": [
+            {
+              "id": 3,
+              "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=s8-caller&run=A&t=1798064559111",
+              "title": "fact-spike options",
+              "windowType": "normal",
+              "isCaller": true
+            }
+          ],
+          "newWindows": [],
+          "optionsTabs": [
+            {
+              "id": 3,
+              "url": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html?ctx=s8-caller&run=A&t=1798064559111",
+              "windowType": "normal",
+              "isCaller": true
+            }
+          ],
+          "addonTabs": [],
+          "openedAs": "nothing-detected",
+          "optionsUrl": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/options.html",
+          "extId": "fact-spike@fact.local"
+        }
+      }
+    },
+    {
+      "seq": 8,
+      "receivedAt": "2026-12-23T22:22:42.043Z",
+      "receivedAtMs": 1798064562044,
+      "kind": "plan-done",
+      "at": 1798064562040,
+      "payload": {
+        "bg": {
+          "id": "bg-my0p72rb-d902v4td",
+          "startedAt": 1798064530104,
+          "startedIso": "2026-12-23T22:22:10.104Z",
+          "href": "moz-extension://0b7adb49-cdcf-4d8f-9b2e-da9dcdf9180c/_generated_background_page.html",
+          "isTop": true
+        },
+        "run": "A",
+        "at": 1798064562040,
+        "atIso": "2026-12-23T22:22:42.040Z"
+      }
+    }
+  ],
+  "sseLog": []
+}

@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+import { assembleSystemPrompt, allRoles, missingPlaceholders } from '../../src/lib/prompt/getSystemRole'
+import { roleTemplate } from '../../src/lib/prompt/roleTemplate'
+
+describe('prompt assembly', () => {
+	it('replaces role style and word count', () => {
+		const p = assembleSystemPrompt('Style: {roleStyle} Count: {wordCount}', 'Rolle', 30)
+		expect(p).toBe('Style: Rolle Count: 30')
+	})
+
+	it('appends context only when present', () => {
+		expect(assembleSystemPrompt('{roleStyle} {wordCount}', 'r', 3)).not.toContain('ADDITIONAL CONTEXT')
+		expect(assembleSystemPrompt('{roleStyle} {wordCount}', 'r', 3, 'Kontext')).toContain('Kontext')
+	})
+
+	it('applies overrides and keeps built-in roles', () => {
+		const roles = allRoles({ custom: [{ id: 'x', role: 'eigene' }], overrides: { scientist: 'neu' } })
+		expect(roles.find((r) => r.id === 'scientist')?.role).toBe('neu')
+		expect(roles.find((r) => r.id === 'satirist')?.role.length).toBeGreaterThan(0)
+		expect(roles.find((r) => r.id === 'x')?.role).toBe('eigene')
+	})
+
+	it('finds missing placeholders', () => {
+		expect(missingPlaceholders(roleTemplate)).toEqual([])
+		expect(missingPlaceholders('nur Text')).toEqual(['{roleStyle}', '{wordCount}'])
+	})
+})
+
+describe('schema', () => {
+	it('rejects invalid endpoint shapes', async () => {
+		const { isEndpoint, isFsDefaults, clampWordCount, defaultDefaults } = await import('../../src/lib/model/schema')
+		expect(isEndpoint({ id: 'x' })).toBe(false)
+		expect(isFsDefaults(defaultDefaults())).toBe(true)
+		expect(isFsDefaults({ roleId: 'x' })).toBe(false)
+		expect(clampWordCount(1)).toBe(3)
+		expect(clampWordCount(9999)).toBe(500)
+	})
+})

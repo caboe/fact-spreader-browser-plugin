@@ -1,0 +1,723 @@
+import type {
+	ActiveRun,
+	CapturePayload,
+	Draft,
+	Endpoint,
+	ErrorCode,
+	FsDefaults,
+	Input,
+	PendingCapture,
+	RunResult,
+	RunState,
+	Settings,
+	Snapshot,
+	ApiError,
+} from '../model/types'
+import { ERROR_CODES } from '../model/types'
+import { isErrorCode, isRecord, newId } from '../model/schema'
+import type { StorageAreaLike } from '../storage/local'
+import { readSettings, writeSettingsKey } from '../storage/local'
+import type { SessionStore } from '../storage/session'
+import { buildPayload, inlineUserText, parseDataUrl } from './payload'
+import { readStream, StreamParseError } from './stream'
+import {
+	allRoles,
+	assembleSystemPrompt,
+	effectiveTemplate,
+	findRole,
+} from '../prompt/getSystemRole'
+import type { LocalKey } from '../model/schema'
+
+export interface CoordinatorMedia {
+	dataUrl: string
+	mimeType: string
+}
+
+export interface CoordinatorDeps {
+	local: StorageAreaLike
+	session: SessionStore
+	fetchImpl?: typeof fetch
+	getMedia?: (id: string) => Promise<CoordinatorMedia | null>
+	deleteMedia?: (id: string) => Promise<void>
+	now?: () => number
+	newId?: () => string
+	onChange?: () => void
+}
+
+export interface CoordinatorOptions {
+	getTab?: (tabId: number) => Promise<{ url?: string; title?: string } | null>
+}
+
+export type Ok<T = Record<string, unknown>> = ({ ok: true } & T) | ApiError
+
+function ok<T>(value: T): Ok<T> & { ok: true } {
+	return { ok: true, ...value }
+}
+
+function fail(code: ErrorCode, detail?: string): ApiError {
+	return detail === undefined ? { ok: false, code } : { ok: false, code, detail }
+}
+
+interface CurrentRun {
+	runId: string
+	tabId: number
+	controller: AbortController
+	state: RunState
+	startedAt: number
+	heartbeatTimer: ReturnType<typeof setInterval> | null
+	lastPersistAt: number
+	text: string
+	reasoning: string
+	warnings: string[]
+	draft: Draft
+	snapshot: RunResult
+}
+
+export class Coordinator {
+	private current: CurrentRun | null = null
+	private opts: CoordinatorOptions
+
+	constructor(
+		private deps: CoordinatorDeps,
+		opts: CoordinatorOptions = {},
+	) {
+		this.opts = opts
+	}
+
+	private now(): number {
+		return this.deps.now ? this.deps.now() : Date.now()
+	}
+
+	private id(): string {
+		return this.deps.newId ? this.deps.newId() : newId()
+	}
+
+	private change(): void {
+		this.deps.onChange?.()
+	}
+
+	private get fetchImpl(): typeof fetch {
+		return (
+			this.deps.fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init))
+		)
+	}
+
+	private async settings(): Promise<Settings> {
+		return (await readSettings(this.deps.local)).settings
+	}
+
+	/** Load the session mirror and close any run that died with the previous worker. */
+	async init(): Promise<void> {
+		await this.deps.session.load()
+		const active = this.deps.session.state.activeRun
+		if (active && !this.current) {
+			const draft = this.deps.session.getDraft(active.tabId)
+			if (draft?.result && draft.result.runId === active.runId) {
+				const result: RunResult = {
+					...draft.result,
+					state: 'INTERRUPTED',
+					error: { code: 'WORKER_RESTARTED' },
+					finishedAt: this.now(),
+					partial: draft.result.text.length > 0,
+				}
+				await this.deps.session.setDraft(active.tabId, { ...draft, result, updatedAt: this.now() })
+			}
+			await this.deps.session.setActiveRun(null)
+		}
+		await this.cleanupExpiredPending()
+	}
+
+	async cleanupExpiredPending(): Promise<void> {
+		const now = this.now()
+		let changed = false
+		for (const [tabId, list] of Object.entries(this.deps.session.state.pending)) {
+			const alive = list.filter((item) => item.expiresAt > now)
+			if (alive.length !== list.length) {
+				await this.deps.session.setPending(Number(tabId), alive)
+				changed = true
+			}
+		}
+		if (changed) this.change()
+	}
+
+	async getSnapshot(tabId: number, capture?: Snapshot['capture']): Promise<Snapshot> {
+		const settings = await this.settings()
+		return {
+			tabId,
+			draft: this.deps.session.getDraft(tabId),
+			pending: this.deps.session.getPending(tabId).filter((p) => p.expiresAt > this.now()),
+			activeRun: this.deps.session.state.activeRun,
+			settings,
+			capture: capture ?? { selection: null, canPrefill: false, canPick: false },
+		}
+	}
+
+	private async setActiveRun(activeRun: ActiveRun | null): Promise<void> {
+		await this.deps.session.setActiveRun(activeRun)
+	}
+
+	async startRun(tabId: number): Promise<Ok<{ runId: string }> | ApiError> {
+		if (this.deps.session.state.activeRun) return fail('RUN_ACTIVE')
+		const draft = this.deps.session.getDraft(tabId)
+		if (!draft) return fail('EMPTY_INPUT')
+		const input = draft.input
+		if (input.kind === 'text' && !(input.text ?? '').trim()) return fail('EMPTY_INPUT')
+		if (input.kind === 'image' && !input.mediaId) return fail('MEDIA_MISSING')
+		if (input.kind === 'video' && !input.videoUrl && !input.mediaId) return fail('MEDIA_MISSING')
+
+		const settings = await this.settings()
+		const endpoint =
+			settings.endpoints.list.find((e) => e.id === settings.endpoints.selectedId) ??
+			settings.endpoints.list.find((e) => e.id === settings.endpoints.lastUsedId) ??
+			undefined
+		if (!endpoint) return fail('NO_ENDPOINT')
+		if (input.kind === 'image' && !endpoint.canProcessImages) return fail('ENDPOINT_NOT_CAPABLE')
+		if (input.kind === 'video' && !endpoint.canProcessVideo) return fail('ENDPOINT_NOT_CAPABLE')
+
+		let media: CoordinatorMedia | null = null
+		const mediaId = input.mediaId
+		if (mediaId && this.deps.getMedia) {
+			try {
+				media = await this.deps.getMedia(mediaId)
+			} catch {
+				media = null
+			}
+			if (!media) return fail('MEDIA_MISSING')
+		}
+
+		const runId = this.id()
+		const startedAt = this.now()
+		const role = findRole(settings.roles, settings.defaults.roleId)
+		const result: RunResult = {
+			runId,
+			state: 'LOADING',
+			text: '',
+			endpointTitle: endpoint.title,
+			model: endpoint.model,
+			roleName: role?.id ?? settings.defaults.roleId,
+			startedAt,
+			partial: false,
+			seen: false,
+			warnings: [],
+		}
+		const nextDraft: Draft = { ...draft, result, updatedAt: startedAt }
+		await this.deps.session.setDraft(tabId, nextDraft)
+		const active: ActiveRun = { runId, tabId, state: 'LOADING', startedAt, heartbeatAt: startedAt }
+		await this.setActiveRun(active)
+
+		const current: CurrentRun = {
+			runId,
+			tabId,
+			controller: new AbortController(),
+			state: 'LOADING',
+			startedAt,
+			heartbeatTimer: null,
+			lastPersistAt: 0,
+			text: '',
+			reasoning: '',
+			warnings: [],
+			draft: nextDraft,
+			snapshot: result,
+		}
+		this.current = current
+		current.heartbeatTimer = setInterval(() => {
+			void this.heartbeat(current)
+		}, 20000)
+		this.change()
+		void this.execute(current, settings, endpoint, media)
+		return { ok: true, runId }
+	}
+
+	private async heartbeat(current: CurrentRun): Promise<void> {
+		if (this.current !== current) return
+		const active = this.deps.session.state.activeRun
+		if (!active || active.runId !== current.runId) return
+		await this.setActiveRun({ ...active, state: current.state, heartbeatAt: this.now() })
+	}
+
+	private async writeState(
+		current: CurrentRun,
+		state: RunState,
+		extra: Partial<RunResult> = {},
+	): Promise<void> {
+		current.state = state
+		const result: RunResult = {
+			...current.snapshot,
+			state,
+			text: current.text,
+			reasoning: current.reasoning || undefined,
+			warnings: [...current.warnings],
+			partial: state === 'CANCELLED' || state === 'INTERRUPTED' || state === 'ERROR',
+			...extra,
+		}
+		current.snapshot = result
+		const draft: Draft = { ...current.draft, result, updatedAt: this.now() }
+		current.draft = draft
+		await this.deps.session.setDraft(current.tabId, draft)
+		const active = this.deps.session.state.activeRun
+		if (active?.runId === current.runId) {
+			await this.setActiveRun({ ...active, state, heartbeatAt: this.now() })
+		}
+		this.change()
+	}
+
+	private async persistProgress(current: CurrentRun, force = false): Promise<void> {
+		const now = this.now()
+		if (!force && now - current.lastPersistAt < 250) return
+		current.lastPersistAt = now
+		const result: RunResult = {
+			...current.snapshot,
+			state: current.state,
+			text: current.text,
+			reasoning: current.reasoning || undefined,
+			warnings: [...current.warnings],
+			partial: true,
+		}
+		current.snapshot = result
+		const draft: Draft = { ...current.draft, result, updatedAt: now }
+		current.draft = draft
+		await this.deps.session.setDraft(current.tabId, draft)
+		this.change()
+	}
+
+	private async finish(
+		current: CurrentRun,
+		state: RunState,
+		error?: RunResult['error'],
+	): Promise<void> {
+		if (this.current !== current) return
+		if (current.heartbeatTimer) clearInterval(current.heartbeatTimer)
+		current.heartbeatTimer = null
+		await this.writeState(current, state, {
+			finishedAt: this.now(),
+			error,
+			partial: state === 'CANCELLED' || state === 'INTERRUPTED',
+		})
+		await this.setActiveRun(null)
+		this.current = null
+		this.change()
+	}
+
+	private async execute(
+		current: CurrentRun,
+		settings: Settings,
+		endpoint: Endpoint,
+		media: CoordinatorMedia | null,
+	): Promise<void> {
+		try {
+			const draft = current.draft
+			const template = effectiveTemplate(settings.roles)
+			const role = findRole(settings.roles, settings.defaults.roleId)
+			const contextText = draft.context.enabled ? draft.context.text : undefined
+			const systemText = assembleSystemPrompt(
+				template,
+				role?.role ?? '',
+				settings.defaults.wordCount,
+				contextText,
+			)
+			let userText = draft.input.text ?? ''
+
+			let useRag = settings.defaults.useRag && settings.defaults.ragEndpointIds.length > 0
+			if (useRag && draft.input.kind === 'text' && userText.trim().length >= 3) {
+				await this.writeState(current, 'FETCHING_RAG')
+				const rag = await this.fetchRag(settings, userText)
+				current.warnings.push(...rag.warnings)
+				if (rag.context) userText = rag.context + '\n\n' + userText
+			}
+
+			const placement = endpoint.rolePlacement
+			const systemForRequest = placement === 'inline' ? '' : systemText
+			const userForRequest =
+				placement === 'inline' ? inlineUserText(systemText, userText, placement) : userText
+
+			const requestOptions = {
+				apiType: endpoint.apiType,
+				url: endpoint.url,
+				model: endpoint.model,
+				apiKey: endpoint.apiKey,
+				maxTokens: endpoint.maxTokens,
+				systemText: systemForRequest,
+				userText: userForRequest,
+				sampling: settings.defaults.sampling,
+				rolePlacement: placement,
+				input: draft.input,
+				media: media ? { mimeType: media.mimeType, dataUrl: media.dataUrl } : null,
+				thinkingMode: draft.thinking === true ? ('on' as const) : ('off' as const),
+			}
+
+			let payload = buildPayload(requestOptions)
+			let response = await this.fetchImpl(payload.url, {
+				...payload.init,
+				signal: current.controller.signal,
+			})
+			if (!response.ok && response.status === 400) {
+				// Some models reject the forced thinking setting. Retry with model default.
+				const fallback = buildPayload({ ...requestOptions, thinkingMode: 'default' })
+				if (fallback.init.body !== payload.init.body) {
+					payload = fallback
+					response = await this.fetchImpl(payload.url, {
+						...payload.init,
+						signal: current.controller.signal,
+					})
+				}
+			}
+			if (!response.ok) {
+				const status = response.status
+				if (status === 401 || status === 403) {
+					await this.finish(current, 'ERROR', { code: 'AUTH_FAILED' })
+					return
+				}
+				if (status === 429) {
+					await this.finish(current, 'ERROR', { code: 'RATE_LIMITED' })
+					return
+				}
+				await this.finish(current, 'ERROR', {
+					code: 'HTTP_ERROR',
+					detail: String(status) + ' ' + (response.statusText || ''),
+				})
+				return
+			}
+			if (!response.body) {
+				await this.finish(current, 'ERROR', { code: 'BAD_RESPONSE' })
+				return
+			}
+
+			await this.writeState(current, 'THINKING')
+			await readStream(response.body, endpoint.apiType, (delta) => {
+				if (delta.text) {
+					if (current.state !== 'STREAMING') {
+						current.state = 'STREAMING'
+					}
+					current.text += delta.text
+				}
+				if (delta.reasoning) current.reasoning += delta.reasoning
+				void this.persistProgress(current)
+			})
+			await this.persistProgress(current, true)
+			await this.finish(current, 'FINISHED')
+		} catch (error) {
+			if (this.current !== current) return
+			if (
+				current.controller.signal.aborted ||
+				(error instanceof Error && error.name === 'AbortError')
+			) {
+				await this.finish(current, 'CANCELLED')
+				return
+			}
+			if (error instanceof StreamParseError) {
+				await this.finish(current, 'ERROR', { code: 'BAD_RESPONSE' })
+				return
+			}
+			await this.finish(current, 'ERROR', {
+				code: 'NETWORK',
+				detail: error instanceof Error ? error.name + ': ' + error.message : String(error),
+			})
+		}
+	}
+
+	private async fetchRag(
+		settings: Settings,
+		query: string,
+	): Promise<{ context: string; warnings: string[] }> {
+		const warnings: string[] = []
+		const contexts: string[] = []
+		for (const id of settings.defaults.ragEndpointIds) {
+			const endpoint = settings.ragEndpoints.list.find((entry) => entry.id === id)
+			if (!endpoint) continue
+			try {
+				const response = await this.fetchImpl(endpoint.url, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json', 'X-API-Key': endpoint.apiKey },
+					body: JSON.stringify({ query, mode: endpoint.mode, top_k: endpoint.top_k }),
+					redirect: 'error',
+					credentials: 'omit',
+					cache: 'no-store',
+				})
+				if (!response.ok) {
+					warnings.push('RAG ' + endpoint.title + ': HTTP ' + response.status)
+					continue
+				}
+				const data: unknown = await response.json()
+				const text = extractRagText(data)
+				if (text)
+					contexts.push(
+						'ADDITIONAL CONTEXT FROM KNOWLEDGE GRAPH (' + endpoint.title + '):\n' + text,
+					)
+				else warnings.push('RAG ' + endpoint.title + ': leere Antwort')
+			} catch {
+				warnings.push('RAG ' + endpoint.title + ': nicht erreichbar')
+			}
+		}
+		return { context: contexts.join('\n\n'), warnings }
+	}
+
+	async cancelRun(runId: string): Promise<Ok<{}> | ApiError> {
+		const current = this.current
+		if (!current || current.runId !== runId) return fail('RUN_NOT_FOUND')
+		current.controller.abort()
+		await this.finish(current, 'CANCELLED')
+		return { ok: true }
+	}
+
+	async resetDraft(tabId: number): Promise<Ok<{}> | ApiError> {
+		const active = this.current
+		if (active && active.tabId === tabId) {
+			active.controller.abort()
+			await this.finish(active, 'CANCELLED')
+		}
+		await this.deps.session.removeDraft(tabId)
+		await this.deps.session.setPending(tabId, [])
+		this.change()
+		return { ok: true }
+	}
+
+	async updateDraft(
+		tabId: number,
+		patch: { input?: Partial<Input>; context?: Partial<Draft['context']>; thinking?: boolean },
+	): Promise<Ok<{ draft: Draft }> | ApiError> {
+		const existing = this.deps.session.getDraft(tabId)
+		const now = this.now()
+		const base: Draft = existing ?? {
+			input: { kind: 'text', text: '', source: 'typed', edited: false },
+			context: { enabled: false, text: '' },
+			updatedAt: now,
+		}
+		const draft: Draft = {
+			...base,
+			input: { ...base.input, ...(patch.input ?? {}) },
+			context: { ...base.context, ...(patch.context ?? {}) },
+			thinking: patch.thinking ?? base.thinking ?? false,
+			updatedAt: now,
+		}
+		await this.deps.session.setDraft(tabId, draft)
+		this.change()
+		return { ok: true, draft }
+	}
+
+	async setResultSeen(tabId: number, runId: string): Promise<Ok<{}> | ApiError> {
+		const draft = this.deps.session.getDraft(tabId)
+		if (!draft?.result || draft.result.runId !== runId) return fail('RESULT_NOT_FOUND')
+		await this.deps.session.setDraft(tabId, {
+			...draft,
+			result: { ...draft.result, seen: true },
+			updatedAt: this.now(),
+		})
+		this.change()
+		return { ok: true }
+	}
+
+	async saveSettings(key: LocalKey, value: unknown): Promise<Ok<{}> | ApiError> {
+		const result = await writeSettingsKey(this.deps.local, key, value)
+		if (!result.ok) return fail('STORAGE_ERROR', result.detail)
+		this.change()
+		return { ok: true }
+	}
+
+	async handleTabRemoved(tabId: number): Promise<void> {
+		if (this.current?.tabId === tabId) {
+			this.current.controller.abort()
+			await this.finish(this.current, 'CANCELLED')
+		}
+		await this.deps.session.removeDraft(tabId)
+		await this.deps.session.setPending(tabId, [])
+		this.change()
+	}
+
+	async handleTabReplaced(oldTabId: number, newTabId: number): Promise<void> {
+		const draft = this.deps.session.getDraft(oldTabId)
+		if (draft) {
+			await this.deps.session.setDraft(newTabId, draft)
+			await this.deps.session.removeDraft(oldTabId)
+		}
+		const pending = this.deps.session.getPending(oldTabId)
+		if (pending.length) {
+			await this.deps.session.setPending(newTabId, pending)
+			await this.deps.session.setPending(oldTabId, [])
+		}
+	}
+
+	isSlotEmpty(tabId: number): boolean {
+		const draft = this.deps.session.getDraft(tabId)
+		if (!draft) return true
+		const hasText = (draft.input.text ?? '').trim().length > 0
+		const hasMedia = Boolean(draft.input.mediaId || draft.input.videoUrl)
+		const hasResult = Boolean(draft.result)
+		const hasContext = draft.context.enabled && draft.context.text.trim().length > 0
+		return !hasText && !hasMedia && !hasResult && !hasContext
+	}
+
+	/** Applies a capture directly to an empty slot or parks it as a PendingCapture. */
+	async applyCapture(
+		tabId: number,
+		capture: CapturePayload,
+	): Promise<Ok<{ conflict: boolean; pendingId?: string }> | ApiError> {
+		if (this.isSlotEmpty(tabId)) {
+			await this.writeCapture(tabId, capture, false)
+			return { ok: true, conflict: false }
+		}
+		const now = this.now()
+		const pending: PendingCapture = {
+			id: this.id(),
+			kind: capture.kind,
+			role: capture.role,
+			source: capture.source,
+			text: capture.text,
+			mediaId: capture.mediaId,
+			mimeType: capture.mimeType,
+			videoUrl: capture.videoUrl,
+			videoKind: capture.videoKind,
+			sourceUrl: capture.sourceUrl,
+			createdAt: now,
+			expiresAt: now + 5 * 60 * 1000,
+		}
+		await this.deps.session.setPending(tabId, [...this.deps.session.getPending(tabId), pending])
+		this.change()
+		return { ok: true, conflict: true, pendingId: pending.id }
+	}
+
+	private async writeCapture(
+		tabId: number,
+		capture: CapturePayload,
+		appendContext: boolean,
+	): Promise<void> {
+		const previous = this.deps.session.getDraft(tabId)
+		const now = this.now()
+		const base: Draft = previous ?? {
+			input: { kind: 'text', text: '', source: 'typed', edited: false },
+			context: { enabled: false, text: '' },
+			updatedAt: now,
+		}
+		let draft: Draft
+		if (capture.role === 'context') {
+			const text = capture.text ?? ''
+			const joined =
+				appendContext && base.context.text.trim()
+					? base.context.text.trimEnd() + '\n\n' + text
+					: text
+			draft = { ...base, context: { enabled: true, text: joined }, updatedAt: now }
+		} else {
+			if (previous?.input.mediaId && previous.input.mediaId !== capture.mediaId) {
+				try {
+					await this.deps.deleteMedia?.(previous.input.mediaId)
+				} catch {
+					// media cleanup is best effort
+				}
+			}
+			let input: Input
+			if (capture.kind === 'text') {
+				input = {
+					kind: 'text',
+					text: capture.text ?? '',
+					source: capture.source,
+					sourceUrl: capture.sourceUrl,
+					edited: false,
+				}
+			} else if (capture.kind === 'image') {
+				input = {
+					kind: 'image',
+					mediaId: capture.mediaId,
+					mimeType: capture.mimeType,
+					source: capture.source,
+					sourceUrl: capture.sourceUrl,
+					edited: false,
+				}
+			} else {
+				input = {
+					kind: 'video',
+					videoUrl: capture.videoUrl,
+					videoKind: capture.videoKind,
+					mediaId: capture.mediaId,
+					mimeType: capture.mimeType,
+					source: capture.source,
+					sourceUrl: capture.sourceUrl,
+					edited: false,
+				}
+			}
+			draft = { input, context: base.context, updatedAt: now }
+		}
+		await this.deps.session.setDraft(tabId, draft)
+		this.change()
+	}
+
+	async resolvePending(
+		tabId: number,
+		pendingId: string,
+		decision: 'accept' | 'discard' | 'append',
+	): Promise<Ok<{ draft: Draft | null; pending: PendingCapture[] }> | ApiError> {
+		const list = this.deps.session.getPending(tabId)
+		const pending = list.find((item) => item.id === pendingId)
+		if (!pending || pending.expiresAt <= this.now()) return fail('PENDING_NOT_FOUND')
+		const rest = list.filter((item) => item.id !== pendingId)
+		if (decision === 'discard') {
+			if (pending.mediaId) {
+				try {
+					await this.deps.deleteMedia?.(pending.mediaId)
+				} catch {
+					// best effort
+				}
+			}
+			await this.deps.session.setPending(tabId, rest)
+			this.change()
+			return { ok: true, draft: this.deps.session.getDraft(tabId), pending: rest }
+		}
+		if (this.current && this.current.tabId === tabId) {
+			this.current.controller.abort()
+			await this.finish(this.current, 'CANCELLED')
+		}
+		await this.writeCapture(
+			tabId,
+			{ ...pending, source: pending.source ?? 'contextMenu' } as CapturePayload,
+			decision === 'append',
+		)
+		await this.deps.session.setPending(tabId, rest)
+		this.change()
+		return { ok: true, draft: this.deps.session.getDraft(tabId), pending: rest }
+	}
+
+	/** Applies the current page selection only when the tab slot is empty. */
+	async pageSelectionFromContent(
+		tabId: number,
+		text: string,
+		url: string,
+	): Promise<Ok<{ draft: Draft | null }> | ApiError> {
+		if (!text.trim()) return { ok: true, draft: this.deps.session.getDraft(tabId) }
+		await this.writeCapture(
+			tabId,
+			{ kind: 'text', text, source: 'selection', sourceUrl: url },
+			false,
+		)
+		return { ok: true, draft: this.deps.session.getDraft(tabId) }
+	}
+
+	hasActiveRun(): boolean {
+		return this.current !== null
+	}
+}
+
+export function extractRagText(data: unknown): string {
+	if (typeof data === 'string') return data
+	if (!isRecord(data)) return ''
+	const strings: string[] = []
+	const visit = (value: unknown): void => {
+		if (typeof value === 'string') {
+			strings.push(value)
+			return
+		}
+		if (Array.isArray(value)) {
+			value.forEach(visit)
+			return
+		}
+		if (isRecord(value)) Object.values(value).forEach(visit)
+	}
+	for (const key of ['response', 'context', 'answer', 'result', 'data', 'contexts']) {
+		if (data[key] !== undefined) visit(data[key])
+	}
+	if (strings.length === 0) visit(data)
+	return strings.join('\n').slice(0, 20000)
+}
+
+export function isApiError(value: unknown): value is ApiError {
+	return isRecord(value) && value.ok === false && isErrorCode(value.code)
+}
+
+export { ERROR_CODES, parseDataUrl, allRoles }

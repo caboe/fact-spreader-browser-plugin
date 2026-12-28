@@ -1,0 +1,162 @@
+{
+  "variant": "idle",
+  "tag": "idle",
+  "note": "validity control: startRun only, no fetch, no timers",
+  "runId": "run-idle-1798064160220",
+  "durationSec": 45,
+  "serverSpec": {},
+  "launch": {
+    "headless": true,
+    "channel": "chromium",
+    "lang": null,
+    "args": [
+      "--disable-extensions-except=/Users/caboe/project/browser-fact/spikes/sw-lifetime/extension",
+      "--load-extension=/Users/caboe/project/browser-fact/spikes/sw-lifetime/extension"
+    ],
+    "userDataDir": "/Users/caboe/project/browser-fact/spikes/sw-lifetime/.profiles/idle-1798064160220",
+    "playwrightVersion": "1.57.0"
+  },
+  "timeline": {
+    "launchedAt": 1798064160220,
+    "launchedAtIso": "2026-12-23T22:16:00.220Z",
+    "swFirstSeenAt": 1798064161046,
+    "startSentAt": 1798064161308,
+    "startAckAt": 1798064161310,
+    "pageClosedAt": 1798064161310
+  },
+  "extensionId": "ooklpfdbcdjmbcchnnoeoggblkicghhd",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36",
+  "pageInitial": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB",
+    "languages": [
+      "en-GB",
+      "en-US",
+      "en"
+    ],
+    "extensionVersion": "0.0.1"
+  },
+  "workerInitial": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB"
+  },
+  "startUrl": null,
+  "startResponse": {
+    "ok": true,
+    "runId": "run-idle-1798064160220",
+    "variant": "idle",
+    "workerInstanceId": "sw-my0oz5y1-qafiql",
+    "startedAt": 1798064161310
+  },
+  "pagesAfterStart": [
+    "about:blank"
+  ],
+  "pageFinal": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB",
+    "languages": [
+      "en-GB",
+      "en-US",
+      "en"
+    ]
+  },
+  "pagesAtEnd": [
+    "about:blank",
+    "chrome-extension://ooklpfdbcdjmbcchnnoeoggblkicghhd/popup.html"
+  ],
+  "swCountAfterRead": 1,
+  "summary": {
+    "workerStartCount": 1,
+    "workerStarts": [
+      {
+        "at": 1798064160993,
+        "iso": "2026-12-23T22:16:00.993Z",
+        "workerInstanceId": "sw-my0oz5y1-qafiql"
+      }
+    ],
+    "readPageOpenedAt": 1798064206579,
+    "workerStartsBeforeRead": [
+      {
+        "at": 1798064160993,
+        "iso": "2026-12-23T22:16:00.993Z",
+        "workerInstanceId": "sw-my0oz5y1-qafiql"
+      }
+    ],
+    "workerStartsAfterRead": [],
+    "restartDuringRun": false,
+    "chunksSentByServer": 0,
+    "chunksReceivedByWorker": 0,
+    "missingChunkIndices": [],
+    "heartbeatCount": 0,
+    "heartbeatAts": [],
+    "streamEndSeen": false,
+    "streamEndAt": null,
+    "fetchError": null,
+    "workerErrors": [],
+    "logEntryCount": 2,
+    "lastLogAt": 1798064161310,
+    "runStartAt": 1798064161310,
+    "serverRequestAt": null,
+    "serverClientClosedAt": null,
+    "serverClientClosedEvent": null,
+    "externalSwCountEvents": [],
+    "externalServiceWorkerEvents": [],
+    "finalSwCountBeforeRead": 1,
+    "finalSwUrls": [
+      "chrome-extension://ooklpfdbcdjmbcchnnoeoggblkicghhd/background.js"
+    ],
+    "readAt": 1798064206556,
+    "workerAliveAtRead": true
+  },
+  "log": [
+    {
+      "at": 1798064160993,
+      "event": "workerStart",
+      "sinceWorkerStartMs": 8,
+      "startedAt": 1798064160985,
+      "workerInstanceId": "sw-my0oz5y1-qafiql"
+    },
+    {
+      "at": 1798064161310,
+      "event": "runStart",
+      "getKeepalive": false,
+      "heartbeatMs": 0,
+      "runId": "run-idle-1798064160220",
+      "sinceWorkerStartMs": 325,
+      "variant": "idle",
+      "workerInstanceId": "sw-my0oz5y1-qafiql"
+    }
+  ],
+  "runRecord": {
+    "chunkCount": 0,
+    "heartbeatAt": null,
+    "runId": "run-idle-1798064160220",
+    "startedAt": 1798064161310,
+    "state": "idle-control",
+    "variant": "idle",
+    "workerInstanceId": "sw-my0oz5y1-qafiql"
+  },
+  "textLength": 0,
+  "serverLines": [],
+  "pollEvents": [
+    {
+      "at": 1798064161547,
+      "type": "pages",
+      "urls": [
+        "about:blank",
+        "chrome-extension://ooklpfdbcdjmbcchnnoeoggblkicghhd/popup.html"
+      ]
+    },
+    {
+      "at": 1798064162047,
+      "type": "pages",
+      "urls": [
+        "about:blank"
+      ]
+    }
+  ],
+  "workerFinal": {
+    "uiLanguage": "en-GB",
+    "navigatorLanguage": "en-GB"
+  }
+}

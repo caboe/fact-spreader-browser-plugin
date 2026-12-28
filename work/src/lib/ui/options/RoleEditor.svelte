@@ -81,7 +81,7 @@
 
 	<article class="fs-card">
 		<h3>{t('role.custom')}</h3>
-		{#each custom as role, index (role.id)}
+		{#each custom as role, index}
 			<div class="fs-custom-role">
 				<label class="fs-label" for={'role-id-' + index}>{t('role.name')} (ID)</label>
 				<input class="fs-input" id={'role-id-' + index} bind:value={role.id} />

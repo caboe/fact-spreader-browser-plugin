@@ -159,7 +159,10 @@ test('roles: override, restore, custom role and template placeholder warning', a
 			.toBeNull()
 
 		await page.click('[data-testid="role-add"]')
-		await page.fill('#role-id-0', 'meine-rolle')
+		await page.fill('#role-id-0', '')
+		await page.locator('#role-id-0').pressSequentially('meine-rolle')
+		await expect(page.locator('#role-id-0')).toBeFocused()
+		await expect(page.locator('#role-id-0')).toHaveValue('meine-rolle')
 		await page.fill('#role-role-0', 'Eigener Rollentext')
 		await page.click('[data-testid="role-save-custom"]')
 		await expect

@@ -290,7 +290,7 @@
 			<img src="/brand/Fact-Spreader_Logo_RGB-Haken.svg" alt="" />
 			<span>Fact Spreader</span>
 		</div>
-		<Button variant="ghost" testid="popup-options-btn" onclick={() => void openOptions()}
+		<Button variant="link" testid="popup-options-btn" onclick={() => void openOptions()}
 			>{t('ui.settings')}</Button
 		>
 	</header>

@@ -57,8 +57,8 @@
 		gap: 2px;
 	}
 	.fs-nav-btn {
-		min-height: 44px;
-		padding: 0 12px;
+		min-height: 32px;
+		padding: 0 10px;
 		border-radius: 24px;
 		border: 0;
 		background: transparent;

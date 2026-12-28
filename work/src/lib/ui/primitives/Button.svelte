@@ -11,7 +11,7 @@
 		testid,
 	}: {
 		children?: Snippet
-		variant?: 'primary' | 'secondary' | 'danger' | 'ghost'
+		variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'link'
 		type?: 'button' | 'submit'
 		disabled?: boolean
 		reason?: string

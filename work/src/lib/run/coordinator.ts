@@ -18,7 +18,7 @@ import { isErrorCode, isRecord, newId } from '../model/schema'
 import type { StorageAreaLike } from '../storage/local'
 import { readSettings, writeSettingsKey } from '../storage/local'
 import type { SessionStore } from '../storage/session'
-import { buildPayload, inlineUserText, parseDataUrl } from './payload'
+import { buildPayload, inlineUserText, parseDataUrl, type PayloadOptions } from './payload'
 import { readStream, StreamParseError } from './stream'
 import {
 	allRoles,
@@ -66,6 +66,7 @@ interface CurrentRun {
 	startedAt: number
 	heartbeatTimer: ReturnType<typeof setInterval> | null
 	lastPersistAt: number
+	writeChain: Promise<void>
 	text: string
 	reasoning: string
 	warnings: string[]
@@ -213,6 +214,7 @@ export class Coordinator {
 			startedAt,
 			heartbeatTimer: null,
 			lastPersistAt: 0,
+			writeChain: Promise.resolve(),
 			text: '',
 			reasoning: '',
 			warnings: [],
@@ -265,19 +267,26 @@ export class Coordinator {
 		const now = this.now()
 		if (!force && now - current.lastPersistAt < 250) return
 		current.lastPersistAt = now
-		const result: RunResult = {
-			...current.snapshot,
-			state: current.state,
-			text: current.text,
-			reasoning: current.reasoning || undefined,
-			warnings: [...current.warnings],
-			partial: true,
-		}
-		current.snapshot = result
-		const draft: Draft = { ...current.draft, result, updatedAt: now }
-		current.draft = draft
-		await this.deps.session.setDraft(current.tabId, draft)
-		this.change()
+		// Serialize storage writes so concurrent deltas cannot commit older text last.
+		current.writeChain = current.writeChain
+			.then(async () => {
+				if (this.current !== current) return
+				const result: RunResult = {
+					...current.snapshot,
+					state: current.state,
+					text: current.text,
+					reasoning: current.reasoning || undefined,
+					warnings: [...current.warnings],
+					partial: true,
+				}
+				current.snapshot = result
+				const draft: Draft = { ...current.draft, result, updatedAt: this.now() }
+				current.draft = draft
+				await this.deps.session.setDraft(current.tabId, draft)
+				this.change()
+			})
+			.catch(() => {})
+		await current.writeChain
 	}
 
 	private async finish(
@@ -330,7 +339,7 @@ export class Coordinator {
 			const userForRequest =
 				placement === 'inline' ? inlineUserText(systemText, userText, placement) : userText
 
-			const requestOptions = {
+			const requestOptions: PayloadOptions = {
 				apiType: endpoint.apiType,
 				url: endpoint.url,
 				model: endpoint.model,
@@ -342,7 +351,7 @@ export class Coordinator {
 				rolePlacement: placement,
 				input: draft.input,
 				media: media ? { mimeType: media.mimeType, dataUrl: media.dataUrl } : null,
-				thinkingMode: draft.thinking === true ? ('on' as const) : ('off' as const),
+				thinkingMode: draft.thinking === true ? 'on' : 'off',
 			}
 
 			let payload = buildPayload(requestOptions)
@@ -351,14 +360,20 @@ export class Coordinator {
 				signal: current.controller.signal,
 			})
 			if (!response.ok && response.status === 400) {
-				// Some models reject the forced thinking setting. Retry with model default.
-				const fallback = buildPayload({ ...requestOptions, thinkingMode: 'default' })
-				if (fallback.init.body !== payload.init.body) {
+				// Models with mandatory reasoning reject disabling (e.g. MiniMax M4 on OpenRouter,
+				// whose default effort is "max"). Retry with minimal effort first, then model default.
+				const candidates: PayloadOptions['thinkingMode'][] = []
+				if (requestOptions.thinkingMode === 'off') candidates.push('low')
+				candidates.push('default')
+				for (const mode of candidates) {
+					const fallback = buildPayload({ ...requestOptions, thinkingMode: mode })
+					if (fallback.init.body === payload.init.body) continue
 					payload = fallback
 					response = await this.fetchImpl(payload.url, {
 						...payload.init,
 						signal: current.controller.signal,
 					})
+					if (response.ok || response.status !== 400) break
 				}
 			}
 			if (!response.ok) {

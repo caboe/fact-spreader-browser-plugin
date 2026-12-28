@@ -238,7 +238,7 @@ describe('run coordinator', () => {
 		expect(await b.coord.startRun(1)).toMatchObject({ ok: false, code: 'ENDPOINT_NOT_CAPABLE' })
 	})
 
-	it('retries with default thinking when the endpoint rejects disabling reasoning (400)', async () => {
+	it('falls back via minimal effort to model default when disabling reasoning is rejected (400)', async () => {
 		const endpoint = makeEndpoint({
 			url: 'https://openrouter.ai/api/v1/chat/completions',
 			model: 'google/gemini-3-flash-preview',
@@ -255,10 +255,32 @@ describe('run coordinator', () => {
 		const { coord, session } = await setup(fetchImpl, endpoint)
 		await coord.startRun(1)
 		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
-		expect(bodies).toHaveLength(2)
+		expect(bodies).toHaveLength(3)
 		expect(bodies[0].reasoning).toEqual({ enabled: false })
-		expect(bodies[1]).not.toHaveProperty('reasoning')
+		expect(bodies[1].reasoning).toEqual({ effort: 'low' })
+		expect(bodies[2]).not.toHaveProperty('reasoning')
 		expect(session.getDraft(1)?.result?.text).toBe('OK')
+	})
+
+	it('uses low effort reasoning for mandatory-thinking OpenRouter models like minimax-m4', async () => {
+		const endpoint = makeEndpoint({
+			url: 'https://openrouter.ai/api/v1/chat/completions',
+			model: 'minimax/minimax-m4',
+		})
+		const bodies: Record<string, unknown>[] = []
+		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			const body = JSON.parse(String(init?.body))
+			bodies.push(body)
+			if (body.reasoning?.enabled === false) {
+				return { ok: false, status: 400, statusText: 'Bad Request' } as unknown as Response
+			}
+			return sseResponse(['data: {"choices":[{"delta":{"content":"OK"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const { coord, session } = await setup(fetchImpl, endpoint)
+		await coord.startRun(1)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		expect(bodies).toHaveLength(2)
+		expect(bodies[1].reasoning).toEqual({ effort: 'low' })
 	})
 
 	it('sends thinking off by default and enables thinking via updateDraft', async () => {

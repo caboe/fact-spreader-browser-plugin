@@ -18,8 +18,8 @@ export interface PayloadOptions {
 	rolePlacement: RolePlacement
 	input: Input
 	media?: MediaPayload | null
-	/** Thinking mode for the request (default: 'off'). 'default' sends no thinking flags. */
-	thinkingMode?: 'off' | 'on' | 'default'
+	/** Thinking mode for the request (default: 'off'). 'low' is minimal effort fallback; 'default' sends no thinking flags. */
+	thinkingMode?: 'off' | 'low' | 'on' | 'default'
 }
 
 export interface BuiltPayload {
@@ -246,7 +246,8 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 		}
 		if (options.rolePlacement === 'system' && systemText) body.system = systemText
 		const thinkingMode = options.thinkingMode ?? 'off'
-		if (thinkingMode === 'off') Object.assign(body, thinkingOffParams('anthropic', url, model))
+		if (thinkingMode === 'off' || thinkingMode === 'low')
+			Object.assign(body, thinkingOffParams('anthropic', url, model))
 		else if (thinkingMode === 'on')
 			Object.assign(body, thinkingOnParams('anthropic', url, model, body.max_tokens as number))
 		// Non-default temperature/top_p are rejected on Claude when thinking is enabled.
@@ -330,20 +331,26 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 	if (options.rolePlacement === 'system' && systemText)
 		messages.push({ role: 'system', content: systemText })
 	messages.push({ role: 'user', content: contentParts.length > 0 ? contentParts : userText })
-	const body: Record<string, unknown> = { model, messages, stream: true }
+	const body: Record<string, unknown> = { model }
 	const thinkingMode = options.thinkingMode ?? 'off'
+	if (thinkingMode !== 'default') {
+		Object.assign(
+			body,
+			thinkingMode === 'on'
+				? thinkingOnParams('openai', url, model, options.maxTokens)
+				: thinkingMode === 'low' &&
+					  (new URL(url).hostname.toLowerCase() === 'openrouter.ai' ||
+							new URL(url).hostname.toLowerCase().endsWith('.openrouter.ai'))
+					? { reasoning: { effort: 'low' } }
+					: thinkingOffParams('openai', url, model),
+		)
+	}
+	body.messages = messages
+	body.stream = true
 	// OpenAI reasoning models reject non-default sampling parameters with 400.
 	const skipSampling = thinkingMode === 'on' && originOf(url) === 'https://api.openai.com'
 	if (!skipSampling) Object.assign(body, samplingParams(sampling, 'openai'))
 	if (options.maxTokens && options.maxTokens > 0) body.max_tokens = options.maxTokens
-	if (thinkingMode !== 'default') {
-		Object.assign(
-			body,
-			options.thinkingMode === 'on'
-				? thinkingOnParams('openai', url, model, options.maxTokens)
-				: thinkingOffParams('openai', url, model),
-		)
-	}
 	return {
 		url,
 		init: {

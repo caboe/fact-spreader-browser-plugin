@@ -216,3 +216,48 @@ test('thinking toggle defaults to off and switches request thinking mode', async
 		await provider.stop()
 	}
 })
+
+test('thinking details open while reasoning streams and collapse when answer arrives', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+		await h.saveEndpoint(popup, h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions' }))
+		provider.routes.set('/v1/chat/completions', (_req, res) =>
+			provider.sseSlow(
+				res,
+				[
+					'data: {"choices":[{"delta":{"reasoning":"Denken A "}}]}\n\n',
+					'data: {"choices":[{"delta":{"reasoning":"Denken B"}}]}\n\n',
+					'data: {"choices":[{"delta":{"content":"Antwort"}}]}\n\n',
+					'data: [DONE]\n\n',
+				],
+				350,
+			),
+		)
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId,
+			patch: { input: { kind: 'text', text: 'Aussage', source: 'typed', edited: true } },
+		})
+		await popup.click('[data-testid="popup-check-btn"]')
+
+		const details = popup.locator('[data-testid="popup-thinking-details"]')
+		await expect(details).toHaveJSProperty('open', true)
+		await h.waitForRunState(worker, tabId, ['FINISHED'])
+		await expect(details).toHaveJSProperty('open', false)
+
+		await popup.locator('[data-testid="popup-thinking-details"] summary').click()
+		await expect(details).toHaveJSProperty('open', true)
+		await expect(popup.locator('[data-testid="popup-reasoning"]')).toContainText(
+			'Denken A Denken B',
+		)
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})

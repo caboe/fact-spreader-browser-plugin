@@ -96,6 +96,7 @@ const dict: Record<string, string> = {
 	'popup.placeholder': 'Saisissez une affirmation ou sélectionnez du texte sur la page …',
 	'popup.check': 'Vérifier',
 	'popup.thinking': 'Thinking (raisonnement étendu)',
+	'popup.thinkingHistory': 'Détails du thinking',
 	'popup.result': 'Résultat',
 	'popup.noResult': 'Aucune vérification pour l’instant.',
 	'popup.running': 'Vérification en cours',

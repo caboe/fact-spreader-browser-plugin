@@ -20,10 +20,14 @@
 	let showRunConflict = $state(false)
 	let mediaSrc = $state<string | null>(null)
 	let seenSent = $state('')
+	let refreshSeq = 0
 
 	async function refresh(): Promise<void> {
 		if (tabId === null) return
+		const seq = ++refreshSeq
 		const response = await chrome.runtime.sendMessage({ type: 'getSnapshot', tabId })
+		// Ignore stale responses when several refreshes overlap during streaming.
+		if (seq !== refreshSeq) return
 		if (response?.ok === true) {
 			snapshot = response as Snapshot
 			const draftText = response.draft?.input?.text ?? ''
@@ -258,6 +262,26 @@
 	const selection = $derived(snapshot?.capture.selection ?? null)
 	const slotEmpty = $derived(snapshot !== null && isSlotEmpty(snapshot))
 	const thinking = $derived(snapshot?.draft?.thinking === true)
+	let thinkingOpen = $state(false)
+	let lastThinkingPhase = ''
+
+	// Open the reasoning area while thinking streams; collapse it automatically
+	// once the answer starts or the run ends. The user can toggle it at any time.
+	$effect(() => {
+		const runId = result?.runId ?? ''
+		const st = result?.state ?? ''
+		const phase =
+			!st || st === 'FINISHED' || st === 'ERROR' || st === 'CANCELLED' || st === 'INTERRUPTED'
+				? 'done'
+				: st === 'STREAMING'
+					? 'answer'
+					: 'thinking'
+		const key = runId + ':' + phase
+		if (key !== lastThinkingPhase) {
+			lastThinkingPhase = key
+			thinkingOpen = phase === 'thinking'
+		}
+	})
 </script>
 
 <div class="fs-popup">
@@ -397,6 +421,16 @@
 						{t('error.' + result.error.code)}{result.error.detail ? ': ' + result.error.detail : ''}
 					</p>
 				{/if}
+				{#if result.reasoning}
+					<details
+						class="fs-thinking-details"
+						bind:open={thinkingOpen}
+						data-testid="popup-thinking-details"
+					>
+						<summary>{t('popup.thinkingHistory')}</summary>
+						<div class="fs-reasoning" data-testid="popup-reasoning">{result.reasoning}</div>
+					</details>
+				{/if}
 				<article class="fs-result" data-testid="popup-result">{result.text}</article>
 				{#if result.warnings.length > 0}
 					<ul class="fs-muted">
@@ -457,5 +491,20 @@
 	}
 	.fs-result {
 		margin-top: 8px;
+	}
+	.fs-reasoning {
+		margin-top: 6px;
+		padding: 8px 10px;
+		border-left: 3px solid var(--border);
+		color: var(--text-secondary);
+		font-size: 12px;
+		white-space: pre-wrap;
+		max-height: 160px;
+		overflow-y: auto;
+	}
+	.fs-thinking-details summary {
+		cursor: pointer;
+		font-size: 12px;
+		color: var(--text-secondary);
 	}
 </style>

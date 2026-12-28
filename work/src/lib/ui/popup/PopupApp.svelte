@@ -7,7 +7,7 @@
 	import SourceLine from './SourceLine.svelte'
 	import MediaPreview from './MediaPreview.svelte'
 	import ConflictDialog from './ConflictDialog.svelte'
-	import type { Snapshot } from '../../model/types'
+	import type { ActiveInput, Draft, Snapshot } from '../../model/types'
 	import { t } from '../i18n'
 
 	let snapshot = $state<Snapshot | null>(null)
@@ -19,9 +19,39 @@
 	let saveTimer: ReturnType<typeof setTimeout> | null = null
 	let applyingSelection = false
 	let showRunConflict = $state(false)
-	let mediaSrc = $state<string | null>(null)
+	let mediaById = $state<Record<string, string>>({})
 	let seenSent = $state('')
 	let refreshSeq = 0
+	let lastAutoApplySig = ''
+
+	function draftImageIds(draft: Draft | null | undefined): string[] {
+		const input = draft?.input
+		if (!input || input.kind !== 'image') return []
+		if (input.mediaIds?.length) return input.mediaIds
+		return input.mediaId ? [input.mediaId] : []
+	}
+
+	function draftHasImages(draft: Draft | null | undefined): boolean {
+		return draftImageIds(draft).length > 0
+	}
+
+	function draftHasPageSelection(draft: Draft | null | undefined): boolean {
+		if (!draft) return false
+		if (draftHasImages(draft) || draft.input.kind === 'video') return true
+		return draft.input.source === 'selection' && Boolean((draft.input.text ?? '').trim())
+	}
+
+	function draftTextValue(draft: Draft | null | undefined): string {
+		if (!draft) return ''
+		return draftHasImages(draft) ? (draft.manualText ?? '') : (draft.input.text ?? '')
+	}
+
+	function textPatch(value: string, withImages: boolean) {
+		if (withImages) {
+			return { manualText: value, activeInput: 'manual' as ActiveInput }
+		}
+		return { input: { text: value, edited: true } }
+	}
 
 	function showError(code: string): void {
 		noticeInfo = false
@@ -36,8 +66,8 @@
 		if (seq !== refreshSeq) return
 		if (response?.ok === true) {
 			snapshot = response as Snapshot
-			const draftText = response.draft?.input?.text ?? ''
-			if (draftText !== syncedText) {
+			const draftText = draftTextValue(snapshot.draft)
+			if (draftText !== syncedText && !saveTimer) {
 				text = draftText
 				syncedText = draftText
 			}
@@ -50,10 +80,15 @@
 	async function afterSnapshot(snap: Snapshot): Promise<void> {
 		if (tabId === null) return
 		const empty = isSlotEmpty(snap)
-		if (snap.capture.selection && empty && !applyingSelection) {
+		const sel = snap.capture.selection
+		const sig = sel ? `${sel.url}:${sel.text.length}:${(sel.imageSrcs ?? []).join(',')}` : ''
+		if (sel && empty && !applyingSelection && sig !== lastAutoApplySig) {
+			lastAutoApplySig = sig
 			applyingSelection = true
 			try {
 				await chrome.runtime.sendMessage({ type: 'applyPageSelection', tabId })
+				await refresh()
+				return
 			} finally {
 				applyingSelection = false
 			}
@@ -63,18 +98,27 @@
 			seenSent = result.runId
 			await chrome.runtime.sendMessage({ type: 'setResultSeen', tabId, runId: result.runId })
 		}
-		const input = snap.draft?.input
-		if (input?.kind === 'image' && input.mediaId) {
-			mediaSrc = await readMediaDataUrl(input.mediaId)
+		const ids = draftImageIds(snap.draft)
+		if (ids.length > 0) {
+			const nextMap: Record<string, string> = {}
+			await Promise.all(
+				ids.map(async (id) => {
+					const dataUrl = await readMediaDataUrl(id)
+					if (dataUrl) nextMap[id] = dataUrl
+				}),
+			)
+			// Only commit if the draft still references the same images.
+			if (draftImageIds(snapshot?.draft).join(',') === ids.join(',')) mediaById = nextMap
 		} else {
-			mediaSrc = null
+			mediaById = {}
 		}
 	}
 
 	function isSlotEmpty(snap: Snapshot): boolean {
 		const draft = snap.draft
 		if (!draft) return true
-		const hasText = (draft.input.text ?? '').trim().length > 0
+		const hasText =
+			(draft.input.text ?? '').trim().length > 0 || (draft.manualText ?? '').trim().length > 0
 		const hasMedia = Boolean(draft.input.mediaId || draft.input.videoUrl)
 		const hasResult = Boolean(draft.result)
 		const hasContext = draft.context.enabled && draft.context.text.trim().length > 0
@@ -107,19 +151,47 @@
 		})
 	}
 
-	async function onInput(): Promise<void> {
+	async function flushText(): Promise<void> {
+		if (saveTimer) {
+			clearTimeout(saveTimer)
+			saveTimer = null
+		}
+		if (tabId === null) return
+		const withImages = draftHasImages(snapshot?.draft)
+		syncedText = text
+		await chrome.runtime.sendMessage({
+			type: 'updateDraft',
+			tabId,
+			patch: textPatch(text, withImages),
+		})
+	}
+
+	function onInput(): void {
 		if (tabId === null) return
 		if (saveTimer) clearTimeout(saveTimer)
 		saveTimer = setTimeout(() => {
-			void (async () => {
-				syncedText = text
-				await chrome.runtime.sendMessage({
-					type: 'updateDraft',
-					tabId,
-					patch: { input: { text, edited: true, source: 'typed' } },
-				})
-			})()
+			saveTimer = null
+			void flushText()
 		}, 250)
+	}
+
+	async function setActiveInput(mode: ActiveInput): Promise<void> {
+		if (tabId === null) return
+		if (saveTimer) await flushText()
+		await chrome.runtime.sendMessage({
+			type: 'updateDraft',
+			tabId,
+			patch: { activeInput: mode },
+		})
+		const nextText = mode === 'manual' ? draftTextValue(snapshot?.draft) : ''
+		if (mode === 'selection') {
+			text = ''
+			syncedText = ''
+		} else if (nextText !== text) {
+			text = nextText
+			syncedText = nextText
+		}
+		await refresh()
 	}
 
 	async function requestStart(): Promise<void> {
@@ -135,6 +207,7 @@
 	async function start(): Promise<void> {
 		if (tabId === null) return
 		notice = ''
+		if (saveTimer || text !== syncedText) await flushText()
 		const response = await chrome.runtime.sendMessage({ type: 'startRun', tabId })
 		if (!response?.ok) {
 			if (response?.code === 'RUN_ACTIVE') showRunConflict = true
@@ -164,6 +237,10 @@
 
 	async function reset(): Promise<void> {
 		if (tabId === null) return
+		if (saveTimer) {
+			clearTimeout(saveTimer)
+			saveTimer = null
+		}
 		const response = await chrome.runtime.sendMessage({ type: 'resetDraft', tabId })
 		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')
 		await refresh()
@@ -271,7 +348,63 @@
 	const pending = $derived(snapshot?.pending?.[0] ?? null)
 	const selection = $derived(snapshot?.capture.selection ?? null)
 	const slotEmpty = $derived(snapshot !== null && isSlotEmpty(snapshot))
+	const selectionApplied = $derived.by(() => {
+		const sel = snapshot?.capture.selection
+		const draft = snapshot?.draft
+		if (!sel || !draft) return false
+		const textEqual = (sel.text ?? '').trim() === (draft.input.text ?? '').trim()
+		const imageCount = sel.imageSrcs?.length ?? 0
+		return textEqual && imageCount === draftImageIds(draft).length
+	})
+	const showSelectionOffer = $derived(Boolean(selection && !slotEmpty && !selectionApplied))
 	const thinking = $derived(snapshot?.draft?.thinking === true)
+	const hasImages = $derived(draftHasImages(snapshot?.draft))
+	const hasPageSelection = $derived(draftHasPageSelection(snapshot?.draft))
+	const draftText = $derived(snapshot?.draft?.input.text ?? '')
+	const activeMode = $derived<ActiveInput>(
+		!hasPageSelection
+			? 'manual'
+			: snapshot?.draft?.activeInput === 'manual'
+				? 'manual'
+				: snapshot?.draft?.activeInput === 'selection'
+					? 'selection'
+					: hasImages
+						? 'selection'
+						: 'manual',
+	)
+	const displayParts = $derived.by(() => {
+		const draft = snapshot?.draft
+		if (!draft) return [] as { type: 'text' | 'image'; value: string }[]
+		const out: { type: 'text' | 'image'; value: string }[] = []
+		if (draft.input.parts?.length) {
+			for (const part of draft.input.parts) {
+				if (part.type === 'text') {
+					if (part.text.trim()) out.push({ type: 'text', value: part.text })
+				} else if (mediaById[part.mediaId]) {
+					out.push({ type: 'image', value: mediaById[part.mediaId] })
+				}
+			}
+			return out
+		}
+		for (const id of draftImageIds(draft)) {
+			if (mediaById[id]) out.push({ type: 'image', value: mediaById[id] })
+		}
+		if (draftText) out.push({ type: 'text', value: draftText })
+		return out
+	})
+	const selectedEndpoint = $derived.by(() => {
+		const ep = snapshot?.settings?.endpoints
+		if (!ep) return null
+		return (
+			ep.list.find((e) => e.id === ep.selectedId) ??
+			ep.list.find((e) => e.id === ep.lastUsedId) ??
+			null
+		)
+	})
+	const canProcessImages = $derived(selectedEndpoint ? selectedEndpoint.canProcessImages : true)
+	const imageSkipped = $derived(
+		hasImages && activeMode === 'selection' && !canProcessImages && draftText.trim().length > 0,
+	)
 	let thinkingOpen = $state(false)
 	let lastThinkingPhase = ''
 
@@ -360,13 +493,18 @@
 			</dialog>
 		{/if}
 
-		{#if selection && !slotEmpty}
-			<div
-				class="fs-card"
-				style="display:flex;gap:8px;align-items:center;justify-content:space-between"
-			>
-				<span class="fs-muted">{t('selection.preview', { text: selection.text.slice(0, 80) })}</span
-				>
+		{#if showSelectionOffer && selection}
+			<div class="fs-card fs-selection-offer" data-testid="selection-offer-box">
+				<span class="fs-muted fs-selection-offer-text">
+					{#if selection.text.trim()}{t('selection.preview', {
+							text: selection.text.trim().slice(0, 80),
+						})}{/if}
+					{#if selection.imageSrcs?.length}
+						{#if selection.text.trim()}<br />{/if}{t('selection.imagesCount', {
+							count: selection.imageSrcs.length,
+						})}
+					{/if}
+				</span>
 				<Button
 					variant="secondary"
 					testid="use-selection-btn"
@@ -379,19 +517,77 @@
 			<SourceLine sourceUrl={snapshot.draft.input.sourceUrl} />
 		{/if}
 
-		{#if snapshot?.draft?.input.kind === 'image'}
-			<MediaPreview kind="image" src={mediaSrc} />
-		{:else if snapshot?.draft?.input.kind === 'video'}
-			<MediaPreview kind="video" />
+		{#if hasPageSelection}
+			<div class="fs-switch-row" data-testid="popup-mode-switch">
+				<button
+					type="button"
+					class={activeMode === 'selection' ? 'fs-switch-label active' : 'fs-switch-label'}
+					aria-pressed={activeMode === 'selection'}
+					data-testid="popup-mode-page"
+					onclick={() => void setActiveInput('selection')}>{t('popup.modePage')}</button
+				>
+				<button
+					type="button"
+					role="switch"
+					aria-checked={activeMode === 'manual'}
+					aria-label={t('popup.modePage') + ' / ' + t('popup.modeManual')}
+					class={activeMode === 'manual' ? 'fs-switch-track on' : 'fs-switch-track'}
+					data-testid="popup-mode-toggle"
+					onclick={() => void setActiveInput(activeMode === 'selection' ? 'manual' : 'selection')}
+				>
+					<span class="fs-switch-thumb"></span>
+				</button>
+				<button
+					type="button"
+					class={activeMode === 'manual' ? 'fs-switch-label active' : 'fs-switch-label'}
+					aria-pressed={activeMode === 'manual'}
+					data-testid="popup-mode-manual"
+					onclick={() => void setActiveInput('manual')}>{t('popup.modeManual')}</button
+				>
+			</div>
 		{/if}
 
-		<Textarea
-			label={t('popup.inputLabel')}
-			testid="popup-input"
-			bind:value={text}
-			oninput={() => void onInput()}
-			placeholder={t('popup.placeholder')}
-		/>
+		{#if activeMode === 'selection' && hasPageSelection}
+			<section class="fs-card fs-page-selection" data-testid="popup-page-selection">
+				<h2 class="fs-page-title">{t('popup.pageSelectionTitle')}</h2>
+				<div class="fs-ordered-parts" data-testid="popup-selection-content">
+					{#each displayParts as part, i (i)}
+						{#if part.type === 'text'}
+							<p class="fs-page-text" data-testid="popup-page-text">{part.value}</p>
+						{:else}
+							<div class="fs-part-img" data-testid="popup-media-preview">
+								<img src={part.value} alt={t('media.imageAlt')} />
+							</div>
+						{/if}
+					{/each}
+				</div>
+				{#if imageSkipped}
+					<p class="fs-image-skipped" data-testid="popup-image-skipped">
+						{t('popup.imageSkipped')}
+					</p>
+				{:else}
+					<p class="fs-muted" data-testid="popup-send-info">
+						{hasImages
+							? draftText.trim()
+								? t('popup.sendBoth')
+								: t('popup.sendImageOnly')
+							: t('popup.sendTextOnly')}
+					</p>
+				{/if}
+			</section>
+		{:else}
+			{#if snapshot?.draft?.input.kind === 'video'}
+				<MediaPreview kind="video" />
+			{/if}
+			<Textarea
+				label={hasImages ? t('popup.manualInputLabel') : t('popup.inputLabel')}
+				testid="popup-input"
+				bind:value={text}
+				oninput={onInput}
+				placeholder={t('popup.placeholder')}
+				hint={hasImages ? t('popup.sendManualOnly') : ''}
+			/>
+		{/if}
 
 		<label class="fs-thinking-toggle">
 			<input
@@ -489,6 +685,109 @@
 		gap: 8px;
 		font-size: 14px;
 		cursor: pointer;
+	}
+	.fs-page-selection {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.fs-page-title {
+		margin: 0;
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.fs-ordered-parts {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.fs-part-img img {
+		max-width: 100%;
+		max-height: 160px;
+		border-radius: 5px;
+		border: 1px solid var(--border);
+		object-fit: contain;
+	}
+	.fs-page-text {
+		margin: 0;
+		padding: 6px 10px;
+		border-left: 3px solid var(--border);
+		color: var(--text-secondary);
+		font-size: 13px;
+		white-space: pre-wrap;
+		max-height: 140px;
+		overflow-y: auto;
+	}
+	.fs-image-skipped {
+		margin: 0;
+		font-size: 13px;
+		color: #b45309;
+	}
+	.fs-selection-offer {
+		display: flex;
+		gap: 12px;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.fs-selection-offer-text {
+		flex: 1 1 auto;
+		min-width: 0;
+		overflow-wrap: break-word;
+	}
+	.fs-selection-offer :global(.fs-btn) {
+		flex-shrink: 0;
+		min-width: 132px;
+		max-width: 45%;
+		white-space: normal;
+		overflow-wrap: normal;
+		word-break: normal;
+		text-align: center;
+	}
+	.fs-switch-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+	.fs-switch-label {
+		background: none;
+		border: none;
+		padding: 2px 0;
+		font-size: 14px;
+		cursor: pointer;
+		color: var(--text-secondary);
+	}
+	.fs-switch-label.active {
+		font-weight: 600;
+		color: var(--text);
+	}
+	.fs-switch-track {
+		position: relative;
+		flex-shrink: 0;
+		width: 44px;
+		height: 24px;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--text-secondary);
+		padding: 0;
+		cursor: pointer;
+	}
+	.fs-switch-track.on {
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	.fs-switch-thumb {
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		background: #fff;
+		transition: transform 0.15s ease;
+	}
+	.fs-switch-track.on .fs-switch-thumb {
+		transform: translateX(20px);
 	}
 	.fs-popup-statusrow {
 		display: flex;

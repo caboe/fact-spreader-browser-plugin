@@ -39,9 +39,17 @@ async function setup(fetchImpl: typeof fetch, endpoint?: Endpoint) {
 	const local = new MemoryStorageArea()
 	seedLocal(local, endpoint)
 	const session = new SessionStore(new MemoryStorageArea())
+	const mediaStore: Record<string, { mimeType: string; dataUrl: string }> = {}
 	let counter = 0
 	const coord = new Coordinator(
-		{ local, session, fetchImpl, now: () => Date.now(), newId: () => 'run-' + ++counter },
+		{
+			local,
+			session,
+			fetchImpl,
+			now: () => Date.now(),
+			newId: () => 'run-' + ++counter,
+			getMedia: async (id) => mediaStore[id] ?? null,
+		},
 		{},
 	)
 	await coord.init()
@@ -50,7 +58,7 @@ async function setup(fetchImpl: typeof fetch, endpoint?: Endpoint) {
 		context: { enabled: false, text: '' },
 		updatedAt: 1,
 	})
-	return { coord, session, local }
+	return { coord, session, local, mediaStore }
 }
 
 function sseResponse(chunks: string[]): Response {
@@ -238,6 +246,118 @@ describe('run coordinator', () => {
 		expect(await b.coord.startRun(1)).toMatchObject({ ok: false, code: 'ENDPOINT_NOT_CAPABLE' })
 	})
 
+	it('sends page-selected text and images together and skips images on non-vision models', async () => {
+		const bodies: Record<string, unknown>[] = []
+		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			bodies.push(JSON.parse(String(init?.body)))
+			return sseResponse(['data: {"choices":[{"delta":{"content":"OK"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const vision = makeEndpoint({ canProcessImages: true })
+		const { coord, session, mediaStore } = await setup(fetchImpl, vision)
+		mediaStore.m1 = { mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,AAA1' }
+		mediaStore.m2 = { mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,AAA2' }
+
+		await coord.pageSelectionFromContent(1, 'Markierter Seitentext', 'https://example.com', {
+			mediaIds: ['m1', 'm2'],
+			mimeType: 'image/jpeg',
+		})
+		const draft = session.getDraft(1)!
+		expect(draft.input.kind).toBe('image')
+		expect(draft.input.mediaIds).toEqual(['m1', 'm2'])
+		expect(draft.input.text).toBe('Markierter Seitentext')
+
+		expect((await coord.startRun(1)).ok).toBe(true)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		const content = (bodies[0].messages as { content: unknown }[])[1].content as Record<
+			string,
+			unknown
+		>[]
+		expect(Array.isArray(content)).toBe(true)
+		expect(content.filter((p) => p.type === 'image_url')).toHaveLength(2)
+		expect(content[0].text).toBe('Markierter Seitentext')
+
+		// Same draft with a model that cannot process images: only text is sent.
+		const textBodies: Record<string, unknown>[] = []
+		const textFetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			textBodies.push(JSON.parse(String(init?.body)))
+			return sseResponse([
+				'data: {"choices":[{"delta":{"content":"TEXT_OK"}}]}\n\n',
+				'data: [DONE]\n\n',
+			])
+		}) as unknown as typeof fetch
+		const nonVision = await setup(textFetch, makeEndpoint({ canProcessImages: false }))
+		nonVision.mediaStore.m1 = mediaStore.m1
+		await nonVision.session.setDraft(1, {
+			...draft,
+			result: undefined,
+			updatedAt: 5,
+		})
+		expect((await nonVision.coord.startRun(1)).ok).toBe(true)
+		await waitFor(() => nonVision.session.getDraft(1)?.result?.state === 'FINISHED')
+		expect((textBodies[0].messages as { content: unknown }[])[1].content).toBe(
+			'Markierter Seitentext',
+		)
+		expect(nonVision.session.getDraft(1)!.result!.warnings.length).toBeGreaterThan(0)
+	})
+
+	it('sends only manual text when activeInput is manual and restores page selection on switch', async () => {
+		const bodies: Record<string, unknown>[] = []
+		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			bodies.push(JSON.parse(String(init?.body)))
+			return sseResponse(['data: {"choices":[{"delta":{"content":"OK"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const { coord, session, mediaStore } = await setup(
+			fetchImpl,
+			makeEndpoint({ canProcessImages: true }),
+		)
+		mediaStore.m1 = { mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,AAA1' }
+		await session.setDraft(1, {
+			input: {
+				kind: 'image',
+				mediaId: 'm1',
+				mediaIds: ['m1'],
+				text: 'Seitentext',
+				source: 'imagePick',
+				edited: false,
+			},
+			context: { enabled: false, text: '' },
+			manualText: 'Eigener getippter Text',
+			activeInput: 'manual',
+			updatedAt: 1,
+		})
+
+		expect((await coord.startRun(1)).ok).toBe(true)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		expect((bodies[0].messages as { content: unknown }[])[1].content).toBe('Eigener getippter Text')
+
+		await coord.updateDraft(1, { activeInput: 'selection' })
+		expect((await coord.startRun(1)).ok).toBe(true)
+		await waitFor(
+			() =>
+				session.getDraft(1)?.result?.text === 'OK' &&
+				session.getDraft(1)?.result?.state === 'FINISHED' &&
+				bodies.length === 2,
+		)
+		const content = (bodies[1].messages as { content: Record<string, unknown>[] }[])[1].content
+		expect(content[0].text).toBe('Seitentext')
+		expect(content[1].type).toBe('image_url')
+	})
+
+	it('still refuses a pure image for models without image support', async () => {
+		const fetchImpl = vi.fn() as unknown as typeof fetch
+		const { coord, session, mediaStore } = await setup(
+			fetchImpl,
+			makeEndpoint({ canProcessImages: false }),
+		)
+		mediaStore.m1 = { mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,AAA1' }
+		await session.setDraft(1, {
+			input: { kind: 'image', mediaId: 'm1', text: '', source: 'imagePick', edited: false },
+			context: { enabled: false, text: '' },
+			updatedAt: 1,
+		})
+		expect(await coord.startRun(1)).toMatchObject({ ok: false, code: 'ENDPOINT_NOT_CAPABLE' })
+	})
+
 	it('falls back via minimal effort to model default when disabling reasoning is rejected (400)', async () => {
 		const endpoint = makeEndpoint({
 			url: 'https://openrouter.ai/api/v1/chat/completions',
@@ -327,5 +447,37 @@ describe('run coordinator', () => {
 		expect(bodies).toHaveLength(2)
 		expect(bodies[0].thinking).toEqual({ type: 'enabled' })
 		expect(bodies[1]).not.toHaveProperty('thinking')
+	})
+})
+
+describe('interleaved page selection payload', () => {
+	it('sends text and image blocks in the page order from input.parts', async () => {
+		const bodies: Record<string, unknown>[] = []
+		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			bodies.push(JSON.parse(String(init?.body)))
+			return sseResponse(['data: {"choices":[{"delta":{"content":"OK"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const { coord, session, mediaStore } = await setup(
+			fetchImpl,
+			makeEndpoint({ canProcessImages: true }),
+		)
+		mediaStore.a = { mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,AAAA11' }
+		mediaStore.b = { mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,BBBB22' }
+		await coord.pageSelectionFromContent(1, 'Text eins Text zwei', 'https://example.com', {
+			mediaIds: ['a', 'b'],
+			mimeType: 'image/jpeg',
+			parts: [
+				{ type: 'text', text: 'Text eins' },
+				{ type: 'image', mediaId: 'a' },
+				{ type: 'text', text: 'Text zwei' },
+				{ type: 'image', mediaId: 'b' },
+			],
+		})
+		expect((await coord.startRun(1)).ok).toBe(true)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		const content = (bodies[0].messages as { role: string; content: { type: string }[] }[]).find(
+			(m) => m.role === 'user',
+		)!.content
+		expect(content.map((p) => p.type)).toEqual(['text', 'image_url', 'text', 'image_url'])
 	})
 })

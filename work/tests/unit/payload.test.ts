@@ -87,6 +87,81 @@ describe('payload', () => {
 		expect(gemini.contents[0].parts[1].inlineData.data).toBe('AAAA')
 	})
 
+	it('embeds multiple images with text and omits images when none are passed', () => {
+		const opts = {
+			...base('openai'),
+			input: { ...input, kind: 'image' as const },
+			medias: [
+				{ mimeType: 'image/png', dataUrl: 'data:image/png;base64,AAAA' },
+				{ mimeType: 'image/png', dataUrl: 'data:image/png;base64,BBBB' },
+			],
+		}
+		const openai = JSON.parse(String(buildPayload(opts).init.body))
+		expect(openai.messages[1].content.map((p: { type: string }) => p.type)).toEqual([
+			'text',
+			'image_url',
+			'image_url',
+		])
+		expect(openai.messages[1].content[0].text).toBe('Aussage')
+
+		const anthropic = JSON.parse(String(buildPayload({ ...opts, apiType: 'anthropic' }).init.body))
+		expect(anthropic.messages[0].content.map((p: { type: string }) => p.type)).toEqual([
+			'image',
+			'image',
+			'text',
+		])
+		expect(anthropic.messages[0].content[0].source.data).toBe('AAAA')
+		expect(anthropic.messages[0].content[1].source.data).toBe('BBBB')
+
+		const gemini = JSON.parse(String(buildPayload({ ...opts, apiType: 'gemini' }).init.body))
+		expect(gemini.contents[0].parts).toHaveLength(3)
+		expect(gemini.contents[0].parts[2].inlineData.data).toBe('BBBB')
+
+		const textOnly = JSON.parse(
+			String(buildPayload({ ...opts, input: { ...input, kind: 'text' as const } }).init.body),
+		)
+		expect(textOnly.messages[1].content).toBe('Aussage')
+	})
+
+	it('keeps the given order when interleaved parts are provided', () => {
+		const parts = [
+			{ type: 'text' as const, text: 'Behauptung 1' },
+			{ type: 'image' as const, dataUrl: 'data:image/jpeg;base64,AAA1', mimeType: 'image/jpeg' },
+			{ type: 'text' as const, text: 'Behauptung 2' },
+			{ type: 'image' as const, dataUrl: 'data:image/jpeg;base64,AAA2', mimeType: 'image/jpeg' },
+		]
+		const opts = {
+			...base('openai'),
+			input: { ...input, kind: 'image' as const },
+			parts,
+		}
+		const openai = JSON.parse(String(buildPayload(opts).init.body))
+		expect(openai.messages[1].content.map((p: { type: string }) => p.type)).toEqual([
+			'text',
+			'image_url',
+			'text',
+			'image_url',
+		])
+		expect(openai.messages[1].content[1].image_url.url).toBe('data:image/jpeg;base64,AAA1')
+
+		const anthropic = JSON.parse(String(buildPayload({ ...opts, apiType: 'anthropic' }).init.body))
+		expect(anthropic.messages[0].content.map((p: { type: string }) => p.type)).toEqual([
+			'text',
+			'image',
+			'text',
+			'image',
+		])
+		expect(anthropic.messages[0].content[3].source.data).toBe('AAA2')
+
+		const gemini = JSON.parse(String(buildPayload({ ...opts, apiType: 'gemini' }).init.body))
+		expect(
+			gemini.contents[0].parts.map((p: Record<string, unknown>) =>
+				'text' in p ? 'text' : 'image',
+			),
+		).toEqual(['text', 'image', 'text', 'image'])
+		expect(gemini.contents[0].parts[3].inlineData.data).toBe('AAA2')
+	})
+
 	it('disables thinking per provider where supported', () => {
 		const body = (opts: Partial<Parameters<typeof buildPayload>[0]>) =>
 			JSON.parse(String(buildPayload({ ...base('openai'), ...opts }).init.body))

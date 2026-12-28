@@ -14,7 +14,13 @@ import {
 	writeSettingsKey,
 } from './lib/storage/local'
 import { migrate } from './lib/model/migrate'
-import type { ApiError, ErrorCode, Snapshot } from './lib/model/types'
+import type {
+	ApiError,
+	ErrorCode,
+	InputPart,
+	PageSelectionSegment,
+	Snapshot,
+} from './lib/model/types'
 import { isProtocolRequest, type ProtocolRequest } from './lib/messages/protocol'
 import { deleteMedia, deleteMediaForTab, getMedia, putMedia } from './lib/storage/media'
 import { newId } from './lib/model/schema'
@@ -180,10 +186,27 @@ async function captureFor(tabId: number): Promise<Snapshot['capture']> {
 		})
 		if (!result.ok) return { selection: null, canPrefill: false, canPick: false }
 		const response = result.response as
-			{ ok?: boolean; text?: string; url?: string; title?: string } | undefined
-		if (response?.ok && typeof response.text === 'string' && response.text.trim()) {
+			| {
+					ok?: boolean
+					text?: string
+					imageSrcs?: string[]
+					segments?: PageSelectionSegment[]
+					url?: string
+					title?: string
+			  }
+			| undefined
+		const imageSrcs = Array.isArray(response?.imageSrcs)
+			? response!.imageSrcs.filter((s): s is string => typeof s === 'string').slice(0, 4)
+			: []
+		const segments = Array.isArray(response?.segments) ? response.segments : undefined
+		if (
+			response?.ok &&
+			((typeof response.text === 'string' && response.text.trim()) || imageSrcs.length)
+		) {
 			selection = {
-				text: response.text,
+				text: typeof response.text === 'string' ? response.text : '',
+				imageSrcs,
+				segments,
 				url: response.url ?? url,
 				title: response.title ?? tab.title ?? '',
 			}
@@ -192,6 +215,30 @@ async function captureFor(tabId: number): Promise<Snapshot['capture']> {
 	} catch {
 		return { selection: null, canPrefill: false, canPick: false }
 	}
+}
+
+function imageSrcsFromSegments(segments: PageSelectionSegment[]): string[] {
+	return segments.filter((s) => s.type === 'image').map((s) => (s as { src: string }).src)
+}
+
+function buildInputParts(
+	segments: PageSelectionSegment[],
+	srcToMediaId: Map<string, string>,
+): InputPart[] {
+	const parts: InputPart[] = []
+	for (const seg of segments) {
+		if (!seg || (seg.type !== 'text' && seg.type !== 'image')) continue
+		if (seg.type === 'text') {
+			if (!seg.text.trim()) continue
+			const last = parts[parts.length - 1]
+			if (last && last.type === 'text') last.text += seg.text
+			else parts.push({ type: 'text', text: seg.text })
+		} else {
+			const mediaId = srcToMediaId.get(seg.src)
+			if (mediaId) parts.push({ type: 'image', mediaId })
+		}
+	}
+	return parts
 }
 
 function toMessage(error: unknown): string {
@@ -223,6 +270,28 @@ async function scaleImageBlob(blob: Blob): Promise<Blob> {
 	return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })
 }
 
+async function fetchScaledDataUrl(
+	srcUrl: string,
+): Promise<{ ok: true; dataUrl: string } | ApiError> {
+	if (!/^https?:/.test(srcUrl)) return { ok: false, code: 'IMAGE_UNAVAILABLE' }
+	try {
+		const response = await fetch(srcUrl, {
+			credentials: 'omit',
+			cache: 'no-store',
+			redirect: 'error',
+		})
+		if (!response.ok) return { ok: false, code: 'IMAGE_UNAVAILABLE' }
+		const length = Number(response.headers.get('content-length') ?? '0')
+		if (length > IMAGE_SOURCE_MAX_BYTES) return { ok: false, code: 'IMAGE_TOO_LARGE' }
+		const blob = await response.blob()
+		if (blob.size > IMAGE_SOURCE_MAX_BYTES) return { ok: false, code: 'IMAGE_TOO_LARGE' }
+		const dataUrl = await dataUrlFromBlob(await scaleImageBlob(blob))
+		return { ok: true, dataUrl }
+	} catch {
+		return { ok: false, code: 'IMAGE_UNAVAILABLE' }
+	}
+}
+
 async function loadImageCapture(
 	tabId: number,
 	srcUrl: string,
@@ -230,22 +299,9 @@ async function loadImageCapture(
 	providedDataUrl?: string,
 ): Promise<{ ok: true } | ApiError> {
 	if (!providedDataUrl) {
-		if (!/^https?:/.test(srcUrl)) return { ok: false, code: 'IMAGE_UNAVAILABLE' }
-		try {
-			const response = await fetch(srcUrl, {
-				credentials: 'omit',
-				cache: 'no-store',
-				redirect: 'error',
-			})
-			if (!response.ok) return { ok: false, code: 'IMAGE_UNAVAILABLE' }
-			const length = Number(response.headers.get('content-length') ?? '0')
-			if (length > IMAGE_SOURCE_MAX_BYTES) return { ok: false, code: 'IMAGE_TOO_LARGE' }
-			const blob = await response.blob()
-			if (blob.size > IMAGE_SOURCE_MAX_BYTES) return { ok: false, code: 'IMAGE_TOO_LARGE' }
-			providedDataUrl = await dataUrlFromBlob(await scaleImageBlob(blob))
-		} catch {
-			return { ok: false, code: 'IMAGE_UNAVAILABLE' }
-		}
+		const scaled = await fetchScaledDataUrl(srcUrl)
+		if (!scaled.ok) return scaled
+		providedDataUrl = scaled.dataUrl
 	}
 	const mediaId = newId()
 	await putMedia({
@@ -434,12 +490,55 @@ async function handle(
 			})
 			if (!result.ok) return { ok: false, code: result.code } satisfies ApiError
 			const response = result.response as
-				{ ok?: boolean; text?: string; url?: string; title?: string } | undefined
+				| {
+						ok?: boolean
+						text?: string
+						imageSrcs?: string[]
+						segments?: PageSelectionSegment[]
+						url?: string
+						title?: string
+				  }
+				| undefined
 			if (!response?.ok) return { ok: false, code: 'NO_CONTENT_SCRIPT' } satisfies ApiError
+			const text = typeof response.text === 'string' ? response.text : ''
+			const segments = Array.isArray(response.segments) ? response.segments : []
+			const rawSrcs = [
+				...imageSrcsFromSegments(segments),
+				...(Array.isArray(response.imageSrcs) ? response.imageSrcs : []),
+			]
+				.filter((s, i, arr) => typeof s === 'string' && arr.indexOf(s) === i)
+				.slice(0, 4)
+			if (!text.trim() && rawSrcs.length === 0) {
+				return { ok: true, draft: session.getDraft(request.tabId) }
+			}
+			const mediaIds: string[] = []
+			const srcToMediaId = new Map<string, string>()
+			for (const src of rawSrcs) {
+				const scaled = await fetchScaledDataUrl(src)
+				if (!scaled.ok) continue
+				const mediaId = newId()
+				await putMedia({
+					id: mediaId,
+					tabId: request.tabId,
+					kind: 'image',
+					mimeType: 'image/jpeg',
+					dataUrl: scaled.dataUrl,
+					createdAt: Date.now(),
+				})
+				mediaIds.push(mediaId)
+				srcToMediaId.set(src, mediaId)
+			}
+			if (!text.trim() && mediaIds.length === 0) {
+				return { ok: false, code: 'IMAGE_UNAVAILABLE' } satisfies ApiError
+			}
+			const parts = buildInputParts(segments, srcToMediaId)
 			return coordinator.pageSelectionFromContent(
 				request.tabId,
-				response.text ?? '',
+				text,
 				response.url ?? url,
+				mediaIds.length > 0
+					? { mediaIds, mimeType: 'image/jpeg', parts: parts.length ? parts : undefined }
+					: undefined,
 			)
 		}
 		case 'startImagePick':

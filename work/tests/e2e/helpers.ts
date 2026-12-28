@@ -35,10 +35,14 @@ export async function getTabId(worker: Worker, prefix: string): Promise<number> 
 	return id
 }
 
-export async function openPopup(context: BrowserContext, extensionId: string, tabId: number): Promise<Page> {
+export async function openPopup(
+	context: BrowserContext,
+	extensionId: string,
+	tabId: number,
+): Promise<Page> {
 	const page = await context.newPage()
 	await page.goto('chrome-extension://' + extensionId + '/popup.html?tabId=' + tabId)
-	await page.waitForSelector('[data-testid="popup-input"]')
+	await page.waitForSelector('[data-testid="popup-options-btn"]')
 	return page
 }
 
@@ -68,7 +72,8 @@ export async function saveEndpoint(page: Page, endpoint: Endpoint): Promise<void
 		key: 'endpoints',
 		value: { selectedId: endpoint.id, list: [endpoint], lastUsedId: endpoint.id },
 	})
-	if (!(result as { ok: boolean }).ok) throw new Error('saving endpoint failed: ' + JSON.stringify(result))
+	if (!(result as { ok: boolean }).ok)
+		throw new Error('saving endpoint failed: ' + JSON.stringify(result))
 }
 
 export async function saveDefaults(page: Page, patch: Partial<FsDefaults>): Promise<void> {
@@ -76,13 +81,19 @@ export async function saveDefaults(page: Page, patch: Partial<FsDefaults>): Prom
 		settings?: { defaults: FsDefaults }
 	}
 	const base = snapshot.settings?.defaults ?? defaultDefaults()
-	const result = await send(page, { type: 'saveSettings', key: 'defaults', value: { ...base, ...patch } })
-	if (!(result as { ok: boolean }).ok) throw new Error('saving defaults failed: ' + JSON.stringify(result))
+	const result = await send(page, {
+		type: 'saveSettings',
+		key: 'defaults',
+		value: { ...base, ...patch },
+	})
+	if (!(result as { ok: boolean }).ok)
+		throw new Error('saving defaults failed: ' + JSON.stringify(result))
 }
 
 export async function saveRag(page: Page, value: FsRagEndpoints): Promise<void> {
 	const result = await send(page, { type: 'saveSettings', key: 'ragEndpoints', value })
-	if (!(result as { ok: boolean }).ok) throw new Error('saving rag failed: ' + JSON.stringify(result))
+	if (!(result as { ok: boolean }).ok)
+		throw new Error('saving rag failed: ' + JSON.stringify(result))
 }
 
 export async function readDraft(worker: Worker, tabId: number): Promise<unknown> {
@@ -93,7 +104,12 @@ export async function readDraft(worker: Worker, tabId: number): Promise<unknown>
 	}, tabId)
 }
 
-export async function waitForRunState(worker: Worker, tabId: number, wanted: string[], tries = 200): Promise<{ state: string | null; result: unknown }> {
+export async function waitForRunState(
+	worker: Worker,
+	tabId: number,
+	wanted: string[],
+	tries = 200,
+): Promise<{ state: string | null; result: unknown }> {
 	let state: string | null = null
 	let result: unknown = null
 	for (let i = 0; i < tries; i++) {

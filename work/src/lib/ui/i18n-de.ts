@@ -114,6 +114,18 @@ const dict: Record<string, string> = {
 	'privacy.version': 'Version {version}',
 	'privacy.docs': 'Dokumentation',
 	'popup.inputLabel': 'Zu prüfende Aussage',
+	'popup.pageSelectionTitle': 'Auf der Seite markiert',
+	'popup.manualInputLabel': 'Eigener Text (Alternative zur Seitenauswahl)',
+	'popup.modePage': 'Selection',
+	'popup.modeManual': 'Own TextInput',
+	'popup.sendTextOnly': 'Geprüft wird nur der ausgewählte Text.',
+	'popup.sendBoth': 'Geprüft werden: markierter Text und Bild.',
+	'popup.sendImageOnly': 'Geprüft wird: das ausgewählte Bild.',
+	'popup.sendManualOnly':
+		'Geprüft wird nur der eingegebene Text (Seitenauswahl wird nicht gesendet).',
+	'popup.imageSkipped':
+		'Dieses Modell kann keine Bilder verarbeiten – es wird nur der Text gesendet.',
+	'selection.imagesCount': '+ {count} Bild(er) auf der Seite markiert',
 	'popup.placeholder': 'Aussage eingeben oder auf der Seite markieren …',
 	'popup.check': 'Prüfen',
 	'popup.thinking': 'Thinking (erweitertes Nachdenken)',

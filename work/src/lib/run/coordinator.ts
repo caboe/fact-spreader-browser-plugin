@@ -1,10 +1,10 @@
 import type {
+	ActiveInput,
 	ActiveRun,
 	CapturePayload,
 	Draft,
 	Endpoint,
 	ErrorCode,
-	FsDefaults,
 	Input,
 	PendingCapture,
 	RunResult,
@@ -14,12 +14,20 @@ import type {
 	ApiError,
 } from '../model/types'
 import { ERROR_CODES } from '../model/types'
+import type { InputPart } from '../model/types'
 import { isErrorCode, isRecord, newId } from '../model/schema'
 import type { StorageAreaLike } from '../storage/local'
 import { readSettings, writeSettingsKey } from '../storage/local'
 import type { SessionStore } from '../storage/session'
-import { buildPayload, inlineUserText, parseDataUrl, type PayloadOptions } from './payload'
+import {
+	buildPayload,
+	inlineUserText,
+	parseDataUrl,
+	type PayloadOptions,
+	type ResolvedPart,
+} from './payload'
 import { readStream, StreamParseError } from './stream'
+import { t } from '../ui/i18n'
 import {
 	allRoles,
 	assembleSystemPrompt,
@@ -72,6 +80,43 @@ interface CurrentRun {
 	warnings: string[]
 	draft: Draft
 	snapshot: RunResult
+}
+
+export interface EffectiveInput {
+	mode: 'text' | 'images' | 'video'
+	text: string
+	mediaIds: string[]
+	imageSkipped: boolean
+}
+
+interface PreparedRun {
+	effective: EffectiveInput
+	images: CoordinatorMedia[]
+	videoMedia: CoordinatorMedia | null
+}
+
+export function inputImageIds(input: Input): string[] {
+	if (input.kind !== 'image') return []
+	if (input.mediaIds?.length) return input.mediaIds
+	return input.mediaId ? [input.mediaId] : []
+}
+
+export function resolveEffectiveInput(draft: Draft, endpoint: Endpoint): EffectiveInput {
+	const input = draft.input
+	const imageIds = inputImageIds(input)
+	if (imageIds.length > 0) {
+		if (draft.activeInput === 'manual') {
+			return { mode: 'text', text: draft.manualText ?? '', mediaIds: [], imageSkipped: false }
+		}
+		if (endpoint.canProcessImages) {
+			return { mode: 'images', text: input.text ?? '', mediaIds: imageIds, imageSkipped: false }
+		}
+		return { mode: 'text', text: input.text ?? '', mediaIds: [], imageSkipped: true }
+	}
+	if (input.kind === 'video') {
+		return { mode: 'video', text: input.text ?? '', mediaIds: [], imageSkipped: false }
+	}
+	return { mode: 'text', text: input.text ?? '', mediaIds: [], imageSkipped: false }
 }
 
 export class Coordinator {
@@ -161,30 +206,15 @@ export class Coordinator {
 		if (this.deps.session.state.activeRun) return fail('RUN_ACTIVE')
 		const draft = this.deps.session.getDraft(tabId)
 		if (!draft) return fail('EMPTY_INPUT')
-		const input = draft.input
-		if (input.kind === 'text' && !(input.text ?? '').trim()) return fail('EMPTY_INPUT')
-		if (input.kind === 'image' && !input.mediaId) return fail('MEDIA_MISSING')
-		if (input.kind === 'video' && !input.videoUrl && !input.mediaId) return fail('MEDIA_MISSING')
-
 		const settings = await this.settings()
 		const endpoint =
 			settings.endpoints.list.find((e) => e.id === settings.endpoints.selectedId) ??
 			settings.endpoints.list.find((e) => e.id === settings.endpoints.lastUsedId) ??
 			undefined
 		if (!endpoint) return fail('NO_ENDPOINT')
-		if (input.kind === 'image' && !endpoint.canProcessImages) return fail('ENDPOINT_NOT_CAPABLE')
-		if (input.kind === 'video' && !endpoint.canProcessVideo) return fail('ENDPOINT_NOT_CAPABLE')
 
-		let media: CoordinatorMedia | null = null
-		const mediaId = input.mediaId
-		if (mediaId && this.deps.getMedia) {
-			try {
-				media = await this.deps.getMedia(mediaId)
-			} catch {
-				media = null
-			}
-			if (!media) return fail('MEDIA_MISSING')
-		}
+		const prepared = await this.prepareRun(draft, endpoint)
+		if (!prepared.ok) return fail(prepared.code)
 
 		const runId = this.id()
 		const startedAt = this.now()
@@ -226,8 +256,57 @@ export class Coordinator {
 			void this.heartbeat(current)
 		}, 20000)
 		this.change()
-		void this.execute(current, settings, endpoint, media)
+		void this.execute(current, settings, endpoint, prepared.value)
 		return { ok: true, runId }
+	}
+
+	private async prepareRun(
+		draft: Draft,
+		endpoint: Endpoint,
+	): Promise<{ ok: true; value: PreparedRun } | { ok: false; code: ErrorCode }> {
+		const effective = resolveEffectiveInput(draft, endpoint)
+		const input = draft.input
+		if (input.kind === 'image' && inputImageIds(input).length === 0) {
+			return { ok: false, code: 'MEDIA_MISSING' }
+		}
+
+		if (effective.mode === 'video') {
+			if (!input.videoUrl && !input.mediaId) return { ok: false, code: 'MEDIA_MISSING' }
+			if (!endpoint.canProcessVideo) return { ok: false, code: 'ENDPOINT_NOT_CAPABLE' }
+			let videoMedia: CoordinatorMedia | null = null
+			if (input.mediaId && this.deps.getMedia) {
+				try {
+					videoMedia = await this.deps.getMedia(input.mediaId)
+				} catch {
+					videoMedia = null
+				}
+				if (!videoMedia) return { ok: false, code: 'MEDIA_MISSING' }
+			}
+			return { ok: true, value: { effective, images: [], videoMedia } }
+		}
+
+		if (effective.mode === 'images') {
+			const images: CoordinatorMedia[] = []
+			for (const id of effective.mediaIds) {
+				let item: CoordinatorMedia | null = null
+				if (this.deps.getMedia) {
+					try {
+						item = await this.deps.getMedia(id)
+					} catch {
+						item = null
+					}
+				}
+				if (!item) return { ok: false, code: 'MEDIA_MISSING' }
+				images.push(item)
+			}
+			return { ok: true, value: { effective, images, videoMedia: null } }
+		}
+
+		if (effective.imageSkipped && !effective.text.trim()) {
+			return { ok: false, code: 'ENDPOINT_NOT_CAPABLE' }
+		}
+		if (!effective.text.trim()) return { ok: false, code: 'EMPTY_INPUT' }
+		return { ok: true, value: { effective, images: [], videoMedia: null } }
 	}
 
 	private async heartbeat(current: CurrentRun): Promise<void> {
@@ -311,9 +390,10 @@ export class Coordinator {
 		current: CurrentRun,
 		settings: Settings,
 		endpoint: Endpoint,
-		media: CoordinatorMedia | null,
+		prepared: PreparedRun,
 	): Promise<void> {
 		try {
+			const { effective, images, videoMedia } = prepared
 			const draft = current.draft
 			const template = effectiveTemplate(settings.roles)
 			const role = findRole(settings.roles, settings.defaults.roleId)
@@ -324,20 +404,53 @@ export class Coordinator {
 				settings.defaults.wordCount,
 				contextText,
 			)
-			let userText = draft.input.text ?? ''
+			let userText = effective.text
 
 			let useRag = settings.defaults.useRag && settings.defaults.ragEndpointIds.length > 0
-			if (useRag && draft.input.kind === 'text' && userText.trim().length >= 3) {
+			let ragPrefix = ''
+			if (useRag && userText.trim().length >= 3) {
 				await this.writeState(current, 'FETCHING_RAG')
 				const rag = await this.fetchRag(settings, userText)
 				current.warnings.push(...rag.warnings)
-				if (rag.context) userText = rag.context + '\n\n' + userText
+				if (rag.context) {
+					ragPrefix = rag.context + '\n\n'
+					userText = ragPrefix + userText
+				}
+			}
+			if (effective.imageSkipped) current.warnings.push(t('popup.imageSkipped'))
+
+			let resolvedParts: ResolvedPart[] | undefined
+			if (effective.mode === 'images' && draft.input.parts?.length) {
+				const byId = new Map(effective.mediaIds.map((id, i) => [id, images[i]]))
+				resolvedParts = []
+				for (const p of draft.input.parts) {
+					if (p.type === 'text') resolvedParts.push({ type: 'text', text: p.text })
+					else {
+						const media = byId.get(p.mediaId)
+						if (media) {
+							resolvedParts.push({
+								type: 'image',
+								dataUrl: media.dataUrl,
+								mimeType: media.mimeType,
+							})
+						}
+					}
+				}
 			}
 
 			const placement = endpoint.rolePlacement
+			const hasOrdered = Boolean(resolvedParts && resolvedParts.length > 0)
 			const systemForRequest = placement === 'inline' ? '' : systemText
 			const userForRequest =
-				placement === 'inline' ? inlineUserText(systemText, userText, placement) : userText
+				placement === 'inline' && !hasOrdered
+					? inlineUserText(systemText, userText, placement)
+					: userText
+			if (hasOrdered && placement === 'inline' && systemText) {
+				resolvedParts = [{ type: 'text', text: systemText + '\n\n' }, ...resolvedParts!]
+			}
+			if (hasOrdered && ragPrefix) {
+				resolvedParts = [{ type: 'text', text: ragPrefix }, ...resolvedParts!]
+			}
 
 			const requestOptions: PayloadOptions = {
 				apiType: endpoint.apiType,
@@ -349,8 +462,13 @@ export class Coordinator {
 				userText: userForRequest,
 				sampling: settings.defaults.sampling,
 				rolePlacement: placement,
-				input: draft.input,
-				media: media ? { mimeType: media.mimeType, dataUrl: media.dataUrl } : null,
+				input:
+					effective.mode === 'text' && draft.input.kind === 'image'
+						? { ...draft.input, kind: 'text' }
+						: draft.input,
+				media: videoMedia ? { mimeType: videoMedia.mimeType, dataUrl: videoMedia.dataUrl } : null,
+				medias: images.map((img) => ({ mimeType: img.mimeType, dataUrl: img.dataUrl })),
+				parts: hasOrdered ? resolvedParts : undefined,
 				thinkingMode: draft.thinking === true ? 'on' : 'off',
 			}
 
@@ -488,7 +606,13 @@ export class Coordinator {
 
 	async updateDraft(
 		tabId: number,
-		patch: { input?: Partial<Input>; context?: Partial<Draft['context']>; thinking?: boolean },
+		patch: {
+			input?: Partial<Input>
+			context?: Partial<Draft['context']>
+			thinking?: boolean
+			manualText?: string
+			activeInput?: ActiveInput
+		},
 	): Promise<Ok<{ draft: Draft }> | ApiError> {
 		const existing = this.deps.session.getDraft(tabId)
 		const now = this.now()
@@ -497,16 +621,36 @@ export class Coordinator {
 			context: { enabled: false, text: '' },
 			updatedAt: now,
 		}
+		const input: Input = { ...base.input, ...(patch.input ?? {}) }
 		const draft: Draft = {
 			...base,
-			input: { ...base.input, ...(patch.input ?? {}) },
+			input,
 			context: { ...base.context, ...(patch.context ?? {}) },
 			thinking: patch.thinking ?? base.thinking ?? false,
+			manualText: 'manualText' in patch ? patch.manualText : base.manualText,
+			activeInput: 'activeInput' in patch ? patch.activeInput : base.activeInput,
 			updatedAt: now,
 		}
 		await this.deps.session.setDraft(tabId, draft)
+		await this.cleanupReplacedMedia(base.input, input)
 		this.change()
 		return { ok: true, draft }
+	}
+
+	private async cleanupReplacedMedia(previous: Input, next: Input): Promise<void> {
+		const keep = new Set(inputImageIds(next))
+		const before = new Set([
+			...inputImageIds(previous),
+			...(previous.kind !== 'image' && previous.mediaId ? [previous.mediaId] : []),
+		])
+		for (const id of before) {
+			if (keep.has(id)) continue
+			try {
+				await this.deps.deleteMedia?.(id)
+			} catch {
+				// best effort
+			}
+		}
 	}
 
 	async setResultSeen(tabId: number, runId: string): Promise<Ok<{}> | ApiError> {
@@ -554,7 +698,8 @@ export class Coordinator {
 	isSlotEmpty(tabId: number): boolean {
 		const draft = this.deps.session.getDraft(tabId)
 		if (!draft) return true
-		const hasText = (draft.input.text ?? '').trim().length > 0
+		const hasText =
+			(draft.input.text ?? '').trim().length > 0 || (draft.manualText ?? '').trim().length > 0
 		const hasMedia = Boolean(draft.input.mediaId || draft.input.videoUrl)
 		const hasResult = Boolean(draft.result)
 		const hasContext = draft.context.enabled && draft.context.text.trim().length > 0
@@ -611,9 +756,12 @@ export class Coordinator {
 					: text
 			draft = { ...base, context: { enabled: true, text: joined }, updatedAt: now }
 		} else {
-			if (previous?.input.mediaId && previous.input.mediaId !== capture.mediaId) {
+			const keepIds = capture.mediaId ? new Set([capture.mediaId]) : new Set<string>()
+			if (capture.mediaId) keepIds.add(capture.mediaId)
+			for (const oldId of inputImageIds(previous?.input ?? base.input)) {
+				if (keepIds.has(oldId)) continue
 				try {
-					await this.deps.deleteMedia?.(previous.input.mediaId)
+					await this.deps.deleteMedia?.(oldId)
 				} catch {
 					// media cleanup is best effort
 				}
@@ -689,19 +837,45 @@ export class Coordinator {
 		return { ok: true, draft: this.deps.session.getDraft(tabId), pending: rest }
 	}
 
-	/** Applies the current page selection only when the tab slot is empty. */
+	/** Applies the current page selection (text and/or images) to the tab slot. */
 	async pageSelectionFromContent(
 		tabId: number,
 		text: string,
 		url: string,
+		images?: { mediaIds?: string[]; mimeType?: string; parts?: InputPart[] },
 	): Promise<Ok<{ draft: Draft | null }> | ApiError> {
-		if (!text.trim()) return { ok: true, draft: this.deps.session.getDraft(tabId) }
-		await this.writeCapture(
-			tabId,
-			{ kind: 'text', text, source: 'selection', sourceUrl: url },
-			false,
-		)
-		return { ok: true, draft: this.deps.session.getDraft(tabId) }
+		const mediaIds = images?.mediaIds ?? []
+		if (!text.trim() && mediaIds.length === 0) {
+			return { ok: true, draft: this.deps.session.getDraft(tabId) }
+		}
+		const previous = this.deps.session.getDraft(tabId)
+		const now = this.now()
+		const input: Input =
+			mediaIds.length > 0
+				? {
+						kind: 'image',
+						mediaId: mediaIds[0],
+						mediaIds,
+						parts: images?.parts?.length ? images.parts : undefined,
+						text,
+						mimeType: images?.mimeType ?? 'image/jpeg',
+						source: 'selection',
+						sourceUrl: url,
+						edited: false,
+					}
+				: { kind: 'text', text, source: 'selection', sourceUrl: url, edited: false }
+		const draft: Draft = {
+			input,
+			context: previous?.context ?? { enabled: false, text: '' },
+			thinking: previous?.thinking ?? false,
+			manualText: '',
+			activeInput: 'selection',
+			updatedAt: now,
+		}
+		await this.deps.session.setDraft(tabId, draft)
+		if (previous) await this.cleanupReplacedMedia(previous.input, input)
+		this.change()
+		return { ok: true, draft }
 	}
 
 	hasActiveRun(): boolean {

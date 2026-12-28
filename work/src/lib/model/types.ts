@@ -54,10 +54,20 @@ export type InputKind = 'text' | 'image' | 'video'
 export type InputSource = 'selection' | 'contextMenu' | 'imagePick' | 'typed'
 export type VideoKind = 'youtube' | 'file'
 
+export type ActiveInput = 'selection' | 'manual'
+
+/** Ordered segment of a page selection, interleaving text and images. */
+export type InputPart = { type: 'text'; text: string } | { type: 'image'; mediaId: string }
+export type PageSelectionSegment = { type: 'text'; text: string } | { type: 'image'; src: string }
+
 export interface Input {
 	kind: InputKind
 	text?: string
 	mediaId?: string
+	/** All images of a page selection; mediaId holds the first one. */
+	mediaIds?: string[]
+	/** Ordered text/image sequence of a combined page selection. */
+	parts?: InputPart[]
 	videoUrl?: string
 	videoKind?: VideoKind
 	mimeType?: string
@@ -148,6 +158,10 @@ export interface RunResult {
 export interface Draft {
 	input: Input
 	context: DraftContext
+	/** Manual text typed in the popup while images are attached. */
+	manualText?: string
+	/** Which input is sent when both page images and manual text exist. */
+	activeInput?: ActiveInput
 	/** Enable model thinking/reasoning for the next check (default: off). */
 	thinking?: boolean
 	result?: RunResult
@@ -239,6 +253,8 @@ export interface CaptureSelection {
 	text: string
 	url: string
 	title: string
+	imageSrcs?: string[]
+	segments?: PageSelectionSegment[]
 }
 
 export interface CaptureState {

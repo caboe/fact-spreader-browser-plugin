@@ -2,9 +2,15 @@ import { test, expect } from '@playwright/test'
 import { FakeProvider } from '../support/FakeProvider'
 import * as h from './helpers'
 
-type DraftInfo = { input?: { kind?: string; text?: string; mediaId?: string }; result?: { state?: string; runId?: string; text?: string } } | null
+type DraftInfo = {
+	input?: { kind?: string; text?: string; mediaId?: string }
+	result?: { state?: string; runId?: string; text?: string }
+} | null
 
-async function draftOf(worker: import('@playwright/test').Worker, tabId: number): Promise<DraftInfo> {
+async function draftOf(
+	worker: import('@playwright/test').Worker,
+	tabId: number,
+): Promise<DraftInfo> {
 	return worker.evaluate(async (id: number) => {
 		const raw = await chrome.storage.session.get('fs:drafts')
 		const drafts = (raw['fs:drafts'] ?? {}) as Record<string, unknown>
@@ -29,14 +35,154 @@ test('page selection prefills an empty tab; an existing draft is not overwritten
 		})
 		const tabId = await h.getTabId(worker, provider.baseUrl)
 		const popup = await h.openPopup(context, extensionId, tabId)
-		await expect(popup.locator('[data-testid="popup-input"]')).toHaveValue('Die Erde ist rund.')
+		await expect(popup.locator('[data-testid="popup-page-text"]')).toContainText(
+			'Die Erde ist rund.',
+		)
+		await expect(popup.locator('[data-testid="popup-input"]')).not.toBeVisible()
 		await expect(popup.locator('[data-testid="popup-source-line"]')).toContainText('127.0.0.1')
+		// Draft matches the page selection: the takeover box is hidden.
+		await expect(popup.locator('[data-testid="selection-offer-box"]')).not.toBeVisible()
 
-		await h.send(popup, { type: 'updateDraft', tabId, patch: { input: { text: 'Eigener Text', edited: true, source: 'typed' } } })
+		// Switching to own text input reveals the editable textarea prefilled with the text.
+		await popup.click('[data-testid="popup-mode-manual"]')
+		await expect(popup.locator('[data-testid="popup-input"]')).toHaveValue('Die Erde ist rund.')
+		await expect(popup.locator('[data-testid="popup-page-selection"]')).not.toBeVisible()
+
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId,
+			patch: { input: { text: 'Eigener Text', edited: true, source: 'typed' } },
+		})
 		await expect(popup.locator('[data-testid="use-selection-btn"]')).toBeVisible()
 		await expect(popup.locator('[data-testid="popup-input"]')).toHaveValue('Eigener Text')
+
+		// No single word on the button is broken across multiple lines.
+		const splitWords = await popup.locator('[data-testid="use-selection-btn"]').evaluate((btn) => {
+			const text = btn.textContent ?? ''
+			const broken: string[] = []
+			for (const match of text.matchAll(/\S+/g)) {
+				const range = document.createRange()
+				range.setStart(btn.firstChild!, match.index ?? 0)
+				range.setEnd(btn.firstChild!, (match.index ?? 0) + match[0].length)
+				if (range.getClientRects().length !== 1) broken.push(match[0])
+			}
+			return broken
+		})
+		expect(splitWords).toEqual([])
+
 		await popup.click('[data-testid="use-selection-btn"]')
-		await expect(popup.locator('[data-testid="popup-input"]')).toHaveValue('Die Erde ist rund.')
+		await expect(popup.locator('[data-testid="popup-page-text"]')).toContainText(
+			'Die Erde ist rund.',
+		)
+		await expect(popup.locator('[data-testid="popup-input"]')).not.toBeVisible()
+		await expect(popup.locator('[data-testid="selection-offer-box"]')).not.toBeVisible()
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
+test('page selection containing both text and an image is combined, and manual text or non-vision models send text only', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+
+	const lastUserContent = (): unknown => {
+		const chats = provider.requests.filter((r) => r.url === '/v1/chat/completions')
+		const body = JSON.parse(chats[chats.length - 1].body) as {
+			messages: { role: string; content: unknown }[]
+		}
+		return body.messages.filter((m) => m.role === 'user').pop()?.content
+	}
+
+	const runAndWait = async (
+		popup: import('@playwright/test').Page,
+		tabId: number,
+	): Promise<void> => {
+		const prevRunId = (await draftOf(worker, tabId))?.result?.runId ?? ''
+		await popup.click('[data-testid="popup-check-btn"]')
+		await expect
+			.poll(async () => {
+				const r = (await draftOf(worker, tabId))?.result
+				return r && r.runId !== prevRunId ? r.state : ''
+			})
+			.toBe('FINISHED')
+	}
+
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		await page.evaluate(() => {
+			const range = document.createRange()
+			range.setStartBefore(document.getElementById('claim')!)
+			range.setEndAfter(document.getElementById('pic')!)
+			const sel = window.getSelection()!
+			sel.removeAllRanges()
+			sel.addRange(range)
+		})
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+		await h.saveEndpoint(
+			popup,
+			h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions', canProcessImages: true }),
+		)
+
+		// Combined page selection card shows marked text and image thumbnail together, read-only.
+		await expect(popup.locator('[data-testid="popup-page-text"]')).toContainText(
+			'Die Erde ist rund.',
+		)
+		await expect(popup.locator('[data-testid="popup-media-preview"] img')).toBeVisible()
+		await expect(popup.locator('[data-testid="popup-input"]')).not.toBeVisible()
+
+		// Proper switch element flanked by Selection and Own TextInput labels.
+		const modeSwitch = popup.locator('[data-testid="popup-mode-toggle"]')
+		await expect(modeSwitch).toHaveAttribute('role', 'switch')
+		await expect(modeSwitch).toHaveAttribute('aria-checked', 'false')
+		await expect(popup.locator('[data-testid="popup-mode-page"]')).toHaveText('Selection')
+		await expect(popup.locator('[data-testid="popup-mode-manual"]')).toHaveText('Own TextInput')
+		await modeSwitch.click()
+		await expect(modeSwitch).toHaveAttribute('aria-checked', 'true')
+		await expect(popup.locator('[data-testid="popup-input"]')).toBeVisible()
+		await modeSwitch.click()
+		await expect(modeSwitch).toHaveAttribute('aria-checked', 'false')
+		await expect(popup.locator('[data-testid="popup-page-selection"]')).toBeVisible()
+
+		// 1. Vision model receives both text and image.
+		await runAndWait(popup, tabId)
+		const bothContent = lastUserContent() as { type: string; text?: string }[]
+		expect(Array.isArray(bothContent)).toBe(true)
+		expect(bothContent.some((p) => p.type === 'image_url')).toBe(true)
+		expect(
+			bothContent.some((p) => p.type === 'text' && p.text?.includes('Die Erde ist rund.')),
+		).toBe(true)
+
+		// 2. Switching to own text input hides the selection and sends only manual text.
+		await popup.click('[data-testid="popup-mode-manual"]')
+		await expect(popup.locator('[data-testid="popup-input"]')).toBeVisible()
+		await expect(popup.locator('[data-testid="popup-page-selection"]')).not.toBeVisible()
+		await popup.fill('[data-testid="popup-input"]', 'Meine eigene Aussage')
+		await runAndWait(popup, tabId)
+		expect(lastUserContent()).toBe('Meine eigene Aussage')
+
+		// 3. Switch back to page selection with a non-vision model: only page text is sent.
+		await popup.click('[data-testid="popup-mode-page"]')
+		await expect(popup.locator('[data-testid="popup-page-selection"]')).toBeVisible()
+		await h.saveEndpoint(
+			popup,
+			h.makeEndpoint({
+				id: 'e-text',
+				title: 'TextOnly',
+				url: provider.baseUrl + '/v1/chat/completions',
+				canProcessImages: false,
+			}),
+		)
+		await expect(popup.locator('[data-testid="popup-image-skipped"]')).toBeVisible()
+		await runAndWait(popup, tabId)
+		expect(lastUserContent()).toContain('Die Erde ist rund.')
+
+		// Manual text is still preserved after switching back and forth.
+		await popup.click('[data-testid="popup-mode-manual"]')
+		await expect(popup.locator('[data-testid="popup-input"]')).toHaveValue('Meine eigene Aussage')
 	} finally {
 		await context.close()
 		await provider.stop()
@@ -95,9 +241,15 @@ test('a new run during an active run needs confirmation, restart keeps the parti
 				140,
 			),
 		)
-		await h.send(popup, { type: 'updateDraft', tabId, patch: { input: { kind: 'text', text: 'Die Erde ist rund.', source: 'typed', edited: true } } })
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId,
+			patch: { input: { kind: 'text', text: 'Die Erde ist rund.', source: 'typed', edited: true } },
+		})
 		await popup.click('[data-testid="popup-check-btn"]')
-		await expect.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? null).toBe('STREAMING')
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? null)
+			.toBe('STREAMING')
 		const firstRunId = (await draftOf(worker, tabId))?.result?.runId
 
 		await popup.click('[data-testid="popup-check-btn"]')
@@ -108,15 +260,77 @@ test('a new run during an active run needs confirmation, restart keeps the parti
 
 		await popup.click('[data-testid="popup-check-btn"]')
 		await popup.click('[data-testid="run-conflict-restart"]')
-		await expect.poll(async () => (await draftOf(worker, tabId))?.result?.runId ?? null).not.toBe(firstRunId)
-		await expect.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? null).toBe('FINISHED')
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.result?.runId ?? null)
+			.not.toBe(firstRunId)
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? null)
+			.toBe('FINISHED')
 
 		await popup.click('[data-testid="popup-check-btn"]')
-		await expect.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? null).toBe('STREAMING')
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? null)
+			.toBe('STREAMING')
 		await popup.click('[data-testid="popup-cancel-btn"]')
-		await expect.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? null).toBe('CANCELLED')
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? null)
+			.toBe('CANCELLED')
 		const cancelled = await draftOf(worker, tabId)
 		expect((cancelled?.result?.text ?? '').length).toBeGreaterThan(0)
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
+test('interleaved text and images from an alternating page selection keep their DOM order in the request', async () => {
+	const provider = new FakeProvider()
+	provider.routes.set('/alternating', (_req, res) => {
+		res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+		res.end(
+			'<!doctype html><html><head><title>Mixed</title></head><body><div id="mixed"><p id="t1">Erste Aussage.</p><img class="pic" src="/test-image.png?1" alt="Bild 1" width="10" height="10"><p id="t2">Zweite Aussage.</p><img class="pic" src="/test-image.png?2" alt="Bild 2" width="10" height="10"></div></body></html>',
+		)
+	})
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/alternating')
+		await page.evaluate(() => {
+			const range = document.createRange()
+			range.selectNodeContents(document.getElementById('mixed')!)
+			const sel = window.getSelection()!
+			sel.removeAllRanges()
+			sel.addRange(range)
+		})
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+		await h.saveEndpoint(
+			popup,
+			h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions', canProcessImages: true }),
+		)
+		await expect(popup.locator('[data-testid="popup-media-preview"] img')).toHaveCount(2)
+		const displayOrder = await popup
+			.locator('[data-testid="popup-selection-content"]')
+			.evaluate((el) => Array.from(el.children).map((c) => (c.tagName === 'P' ? 'text' : 'img')))
+		expect(displayOrder).toEqual(['text', 'img', 'text', 'img'])
+		await popup.click('[data-testid="popup-check-btn"]')
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? '')
+			.toBe('FINISHED')
+
+		const chats = provider.requests.filter((r) => r.url === '/v1/chat/completions')
+		const body = JSON.parse(chats[chats.length - 1].body) as {
+			messages: {
+				role: string
+				content: { type: string; text?: string; image_url?: { url: string } }[]
+			}[]
+		}
+		const content = body.messages.filter((m) => m.role === 'user').pop()!.content
+		expect(content.map((p) => p.type)).toEqual(['text', 'image_url', 'text', 'image_url'])
+		expect(content[0].text?.trim()).toBe('Erste Aussage.')
+		expect(content[1].image_url?.url).toContain('data:image/')
+		expect(content[2].text?.trim()).toBe('Zweite Aussage.')
 	} finally {
 		await context.close()
 		await provider.stop()

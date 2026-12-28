@@ -6,6 +6,9 @@ export interface MediaPayload {
 	videoUrl?: string
 }
 
+export type ResolvedPart =
+	{ type: 'text'; text: string } | { type: 'image'; dataUrl: string; mimeType: string }
+
 export interface PayloadOptions {
 	apiType: ApiType
 	url: string
@@ -18,6 +21,10 @@ export interface PayloadOptions {
 	rolePlacement: RolePlacement
 	input: Input
 	media?: MediaPayload | null
+	/** Multiple images for combined text+image checks; falls back to `media`. */
+	medias?: MediaPayload[] | null
+	/** Ordered interleaved text/image sequence for multi-modal page selections. */
+	parts?: ResolvedPart[] | null
 	/** Thinking mode for the request (default: 'off'). 'low' is minimal effort fallback; 'default' sends no thinking flags. */
 	thinkingMode?: 'off' | 'low' | 'on' | 'default'
 }
@@ -223,21 +230,52 @@ export function thinkingOnParams(
 export function buildPayload(options: PayloadOptions): BuiltPayload {
 	const { apiType, url, model, apiKey, sampling, systemText, userText, input, media } = options
 	const headers = headersFor(apiType, apiKey)
+	const ordered =
+		input.kind === 'image' && options.parts?.length
+			? options.parts.filter((p) => p.type !== 'text' || Boolean(p.text))
+			: null
+	const hasOrdered = Boolean(ordered && ordered.length > 0)
+	const images = (
+		!hasOrdered && input.kind === 'image' ? (options.medias ?? (media ? [media] : [])) : []
+	).filter((m): m is MediaPayload & { dataUrl: string } => Boolean(m?.dataUrl))
+	const imageText = userText.trim()
+		? userText
+		: images.length > 0 || hasOrdered
+			? 'Bitte prüfe die Aussage im Bild.'
+			: userText
 
 	if (apiType === 'anthropic') {
 		const content: unknown[] = []
-		if (input.kind === 'image' && media?.dataUrl) {
-			const parsed = parseDataUrl(media.dataUrl)
-			content.push({
-				type: 'image',
-				source: {
-					type: 'base64',
-					media_type: media.mimeType || parsed.mimeType,
-					data: parsed.data,
-				},
-			})
+		if (hasOrdered) {
+			for (const part of ordered!) {
+				if (part.type === 'text') {
+					content.push({ type: 'text', text: part.text })
+				} else {
+					const parsed = parseDataUrl(part.dataUrl)
+					content.push({
+						type: 'image',
+						source: {
+							type: 'base64',
+							media_type: part.mimeType || parsed.mimeType,
+							data: parsed.data,
+						},
+					})
+				}
+			}
+		} else {
+			for (const img of images) {
+				const parsed = parseDataUrl(img.dataUrl)
+				content.push({
+					type: 'image',
+					source: {
+						type: 'base64',
+						media_type: img.mimeType || parsed.mimeType,
+						data: parsed.data,
+					},
+				})
+			}
+			content.push({ type: 'text', text: images.length > 0 ? imageText : userText })
 		}
-		content.push({ type: 'text', text: userText })
 		const body: Record<string, unknown> = {
 			model,
 			max_tokens: options.maxTokens && options.maxTokens > 0 ? options.maxTokens : 4096,
@@ -267,10 +305,23 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 
 	if (apiType === 'gemini') {
 		const origin = originOf(url)
-		const parts: unknown[] = [{ text: userText }]
-		if (input.kind === 'image' && media?.dataUrl) {
-			const parsed = parseDataUrl(media.dataUrl)
-			parts.push({ inlineData: { mimeType: media.mimeType || parsed.mimeType, data: parsed.data } })
+		const parts: unknown[] = []
+		if (hasOrdered) {
+			for (const part of ordered!) {
+				if (part.type === 'text') parts.push({ text: part.text })
+				else {
+					const parsed = parseDataUrl(part.dataUrl)
+					parts.push({
+						inlineData: { mimeType: part.mimeType || parsed.mimeType, data: parsed.data },
+					})
+				}
+			}
+		} else {
+			parts.push({ text: images.length > 0 ? imageText : userText })
+			for (const img of images) {
+				const parsed = parseDataUrl(img.dataUrl)
+				parts.push({ inlineData: { mimeType: img.mimeType || parsed.mimeType, data: parsed.data } })
+			}
 		}
 		if (input.kind === 'video') {
 			if (input.videoKind === 'youtube' && input.videoUrl) {
@@ -322,10 +373,16 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 
 	// OpenAI-compatible (also Ollama's OpenAI endpoint and the OpenAI-style Gemini template)
 	const contentParts: unknown[] = []
-	if (input.kind === 'image' && media?.dataUrl) {
-		contentParts.push({ type: 'text', text: userText })
-		contentParts.push({ type: 'image_url', image_url: { url: media.dataUrl } })
-		contentParts.push({ type: 'text', text: 'Bitte prüfe die Aussage im Bild.' })
+	if (hasOrdered) {
+		for (const part of ordered!) {
+			if (part.type === 'text') contentParts.push({ type: 'text', text: part.text })
+			else contentParts.push({ type: 'image_url', image_url: { url: part.dataUrl } })
+		}
+	} else {
+		for (const img of images) {
+			contentParts.push({ type: 'image_url', image_url: { url: img.dataUrl } })
+		}
+		if (contentParts.length > 0) contentParts.unshift({ type: 'text', text: imageText })
 	}
 	const messages: unknown[] = []
 	if (options.rolePlacement === 'system' && systemText)

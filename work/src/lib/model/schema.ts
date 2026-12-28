@@ -257,6 +257,21 @@ export function isInput(v: unknown): v is Input {
 	for (const k of optionalStrings) {
 		if (v[k] !== undefined && typeof v[k] !== 'string') return false
 	}
+	if (
+		v.mediaIds !== undefined &&
+		(!Array.isArray(v.mediaIds) || !v.mediaIds.every((x) => typeof x === 'string'))
+	) {
+		return false
+	}
+	if (v.parts !== undefined) {
+		if (!Array.isArray(v.parts)) return false
+		for (const p of v.parts) {
+			if (!isRecord(p)) return false
+			if (p.type === 'text' && typeof p.text === 'string') continue
+			if (p.type === 'image' && typeof p.mediaId === 'string') continue
+			return false
+		}
+	}
 	return v.videoKind === undefined || v.videoKind === 'youtube' || v.videoKind === 'file'
 }
 
@@ -297,6 +312,8 @@ export function isDraft(v: unknown): v is Draft {
 		isRecord(v) &&
 		isInput(v.input) &&
 		isDraftContext(v.context) &&
+		(v.manualText === undefined || typeof v.manualText === 'string') &&
+		(v.activeInput === undefined || v.activeInput === 'selection' || v.activeInput === 'manual') &&
 		(v.thinking === undefined || typeof v.thinking === 'boolean') &&
 		(v.result === undefined || isRunResult(v.result)) &&
 		typeof v.updatedAt === 'number'

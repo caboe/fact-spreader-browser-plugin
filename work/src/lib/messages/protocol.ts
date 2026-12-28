@@ -61,6 +61,8 @@ export interface UpdateDraftRequest {
 		input?: Partial<import('../model/types').Input>
 		context?: Partial<import('../model/types').DraftContext>
 		thinking?: boolean
+		manualText?: string
+		activeInput?: import('../model/types').ActiveInput
 	}
 }
 

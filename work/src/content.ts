@@ -1,5 +1,7 @@
 /// <reference types="chrome" />
 
+import { selectedImageSrcs, selectionSegments } from './lib/capture/selection'
+
 const MAX_EDGE = 1600
 const JPEG_QUALITY = 0.85
 
@@ -143,14 +145,26 @@ if (!globalScope.__factSpreaderContentLoaded) {
 	chrome.runtime.onMessage.addListener((message: { type?: string }, _sender, sendResponse) => {
 		if (!message || typeof message.type !== 'string') return false
 		switch (message.type) {
-			case 'capture:getSelection':
+			case 'capture:getSelection': {
+				const sel = window.getSelection()
+				const segments = selectionSegments(sel, location.href)
+				const imageSrcs = segments
+					.filter((s) => s.type === 'image')
+					.map((s) => (s.type === 'image' ? s.src : ''))
+					.filter(Boolean)
+				const fallbackSrcs = imageSrcs.length
+					? imageSrcs
+					: selectedImageSrcs(sel, Array.from(document.querySelectorAll('img')))
 				sendResponse({
 					ok: true,
 					text: getSelectionText(),
+					imageSrcs: fallbackSrcs,
+					segments,
 					url: location.href,
 					title: document.title,
 				})
 				return false
+			}
 			case 'capture:resolveVideo': {
 				const video = resolveVideo()
 				if (!video) {

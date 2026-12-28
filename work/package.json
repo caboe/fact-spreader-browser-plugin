@@ -10,6 +10,7 @@
 		"release": "bun run check && bun run build && cd dist-chrome && find . -name \".DS_Store\" -delete && zip -r ../release-$(date +%Y-%m-%d).zip . -x \"**/.DS_Store\" && cd ..",
 		"release:firefox": "bun run check && bun run build:firefox && cd dist-firefox && find . -name \".DS_Store\" -delete && zip -r ../release-firefox-$(date +%Y-%m-%d).zip . -x \"**/.DS_Store\" && cd .. && bun run source:firefox",
 		"source:firefox": "node scripts/source-firefox.mjs",
+		"store:screenshots": "node scripts/capture-store-screenshots.mjs",
 		"preview": "vite preview",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",

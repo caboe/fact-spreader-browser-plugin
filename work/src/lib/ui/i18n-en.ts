@@ -118,7 +118,7 @@ const dict: Record<string, string> = {
 	'conflict.goToTab': 'Go to tab',
 	'state.LOADING': 'Loading…',
 	'state.FETCHING_RAG': 'Fetching context…',
-	'state.THINKING': 'Thinking…',
+	'state.THINKING': 'Waiting for response…',
 	'state.STREAMING': 'Streaming…',
 	'state.FINISHED': 'Finished',
 	'state.ERROR': 'Error',

@@ -121,7 +121,7 @@ const dict: Record<string, string> = {
 	'conflict.goToTab': 'Aller à l’onglet',
 	'state.LOADING': 'Chargement…',
 	'state.FETCHING_RAG': 'Chargement du contexte…',
-	'state.THINKING': 'Réflexion…',
+	'state.THINKING': 'En attente de la réponse…',
 	'state.STREAMING': 'Diffusion…',
 	'state.FINISHED': 'Terminé',
 	'state.ERROR': 'Erreur',

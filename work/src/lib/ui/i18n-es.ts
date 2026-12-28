@@ -120,7 +120,7 @@ const dict: Record<string, string> = {
 	'conflict.goToTab': 'Ir a la pestaña',
 	'state.LOADING': 'Cargando…',
 	'state.FETCHING_RAG': 'Cargando contexto…',
-	'state.THINKING': 'Pensando…',
+	'state.THINKING': 'Esperando respuesta…',
 	'state.STREAMING': 'Transmitiendo…',
 	'state.FINISHED': 'Terminado',
 	'state.ERROR': 'Error',

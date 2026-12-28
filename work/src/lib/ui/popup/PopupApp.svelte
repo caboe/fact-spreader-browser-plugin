@@ -389,7 +389,7 @@
 						text={t('state.' + result.state)}
 						tone={result.state === 'ERROR' ? 'error' : 'neutral'}
 					/>
-					<span class="fs-muted">{result.endpointTitle} · {result.model}</span>
+					<span class="fs-muted fs-status-meta">{result.endpointTitle} · {result.model}</span>
 				</div>
 				{#if isRunning}<Progress label={t('popup.running')} />{/if}
 				{#if result.error}
@@ -445,8 +445,15 @@
 	.fs-popup-statusrow {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 4px 8px;
+		flex-wrap: wrap;
 		margin-bottom: 8px;
+	}
+	.fs-status-meta {
+		white-space: nowrap;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.fs-result {
 		margin-top: 8px;

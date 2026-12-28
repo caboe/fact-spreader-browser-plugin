@@ -34,6 +34,28 @@ const dict: Record<string, string> = {
 	'endpoint.templateNone': 'Keine Vorlage',
 	'endpoint.templateGroupLocal': 'Lokale Inferenz-Engines',
 	'endpoint.templateGroupCloud': 'Cloud-Anbieter',
+	'common.copied': 'Kopiert',
+	'endpoint.localAccess.title': 'Zugriff für diese Erweiterung (Origin / CORS)',
+	'endpoint.localAccess.why':
+		'Viele lokale Engines blockieren Anfragen mit dem Origin-Header {origin}. Splash und Ollama antworten dann mit 403 ohne CORS-Header – der Browser meldet dies als Netzwerkfehler, obwohl der Server läuft. Erlaube unten die genaue Origin und starte den Server neu.',
+	'endpoint.localAccess.splashLabel': 'Splash (Startbefehl mit dem Port der obigen URL):',
+	'endpoint.localAccess.ollamaLabel':
+		'Ollama (Ollama-Desktop-App vorher beenden; localhost-Origins bleiben erlaubt):',
+	'endpoint.localAccess.errorHint':
+		'Möglicherweise liegt es nicht am Server selbst, sondern an der blockierten Erweiterungs-Origin oder einer Chrome-Berechtigung: Prüfe den Hinweiskasten oben und das Server-Log und starte die lokale Engine mit freigegebener Origin neu.',
+	'endpoint.localAccess.otherHint':
+		'Hinweise: Splash protokolliert abgelehnte Origins im Server-Log. Bei LM Studio muss „Enable CORS“ in den Server-Einstellungen aktiv sein. Falls es bei laufendem Server weiterhin scheitert, prüfe auch Chromes Berechtigung für den lokalen Netzwerkzugriff. Änderungen an der Origin greifen erst nach einem Neustart des Servers.',
+	'endpoint.localAccess.unslothLabel': 'Unsloth Desktop (API-Schlüssel, Port und CORS)',
+	'endpoint.localAccess.unslothText':
+		'Unsloth Desktop lässt standardmäßig nur die Origin der eigenen App zu. Starte Unsloth (aktuelle Version) mit der unten stehenden Umgebungsvariable (kommagetrennt für mehrere Origins), damit auch diese Erweiterung zugreifen darf. Erstelle danach unter Settings → API einen API-Schlüssel (sk-unsloth-…) und trage ihn oben im Feld API-Schlüssel ein. Standardport ist 8888 (Settings → General → Server port); ist er belegt, nutzt Unsloth die nächsten freien Ports – prüfe deshalb die URL oben.',
+	'endpoint.localAccess.tip':
+		'Warum lokale Server Erweiterungs-Anfragen blockieren und wie du diese Erweiterung freigibst.',
+	'endpoint.localAccess.splashTip':
+		'Befehl im Terminal ausführen (ersetzt einen laufenden Splash-Server). Port und Modell kommen aus den Feldern oben.',
+	'endpoint.localAccess.ollamaTip':
+		'Startet Ollama mit freigegebener Origin dieser Erweiterung. Ollama-Menüleisten-App vorher beenden.',
+	'endpoint.localAccess.unslothTip':
+		'Unsloth Desktop braucht einen API-Schlüssel und CORS-Freigabe für chrome-extension://-Origins (UNSLOTH_CORS_ORIGINS).',
 	'endpoint.title': 'Name',
 	'endpoint.url': 'URL',
 	'endpoint.apiKey': 'API-Schlüssel',

@@ -28,6 +28,7 @@ describe('endpoint templates', () => {
 			'jan',
 			'gpt4all',
 			'koboldcpp',
+			'unsloth',
 		]) {
 			expect(keys).toContain(key)
 		}

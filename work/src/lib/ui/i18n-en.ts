@@ -34,6 +34,28 @@ const dict: Record<string, string> = {
 	'endpoint.templateNone': 'No template',
 	'endpoint.templateGroupLocal': 'Local inference engines',
 	'endpoint.templateGroupCloud': 'Cloud providers',
+	'common.copied': 'Copied',
+	'endpoint.localAccess.title': 'Local server access (Origin / CORS)',
+	'endpoint.localAccess.why':
+		'Many local engines block requests whose Origin header is {origin}. Splash and Ollama answer with 403 and no CORS headers, so the browser reports it as a network error even though the server is running. Allow the exact origin below and restart the server.',
+	'endpoint.localAccess.splashLabel': 'Splash (start command with the port of the URL above):',
+	'endpoint.localAccess.ollamaLabel':
+		'Ollama (quit the Ollama desktop app first; localhost origins stay allowed):',
+	'endpoint.localAccess.errorHint':
+		'This may be a blocked extension origin or Chrome network permission rather than an offline server: see the box above and the server log, then restart the local engine with your origin allowed.',
+	'endpoint.localAccess.otherHint':
+		'Tips: Splash logs refused origins and the matching flag in its server output. In LM Studio enable "Enable CORS" in the server settings. If it still fails while the server is running, also check Chrome’s local network access permission. Origin changes only apply after restarting the server.',
+	'endpoint.localAccess.unslothLabel': 'Unsloth Desktop (API key, port and CORS)',
+	'endpoint.localAccess.unslothText':
+		'By default Unsloth Desktop only allows its own app origin. Start Unsloth (current version) with the environment variable below (comma-separated for multiple origins) to also admit this extension. Then create an API key under Settings → API (sk-unsloth-…) and paste it into the API key field above. Default port is 8888 (Settings → General → Server port); if busy, Unsloth tries the next free ports, so check the URL above.',
+	'endpoint.localAccess.tip':
+		'Why local servers block extension requests and how to allow this extension.',
+	'endpoint.localAccess.splashTip':
+		'Run this command in the terminal (replaces a running Splash server). Port and model follow the fields above.',
+	'endpoint.localAccess.ollamaTip':
+		'Starts Ollama with this extension origin allowed. Quit the Ollama menu-bar/desktop app before running.',
+	'endpoint.localAccess.unslothTip':
+		'Unsloth Desktop needs an API key and CORS permission for chrome-extension:// origins (UNSLOTH_CORS_ORIGINS).',
 	'endpoint.title': 'Name',
 	'endpoint.url': 'URL',
 	'endpoint.apiKey': 'API key',

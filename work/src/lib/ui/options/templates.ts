@@ -134,6 +134,16 @@ export const LOCAL_ENDPOINT_TEMPLATES: EndpointTemplate[] = [
 		canProcessVideo: false,
 		local: true,
 	},
+	{
+		key: 'unsloth',
+		title: 'Unsloth Desktop (Local)',
+		url: 'http://localhost:8888/v1/chat/completions',
+		model: 'default',
+		apiType: 'openai',
+		rolePlacement: 'inline',
+		canProcessVideo: false,
+		local: true,
+	},
 ]
 
 export const CLOUD_ENDPOINT_TEMPLATES: EndpointTemplate[] = [

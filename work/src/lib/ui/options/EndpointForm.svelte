@@ -7,6 +7,13 @@
 		CLOUD_ENDPOINT_TEMPLATES,
 	} from './templates'
 	import ModelPicker from './ModelPicker.svelte'
+	import {
+		extensionOrigin,
+		isLocalEndpointUrl,
+		ollamaServeCommand,
+		splashServeCommand,
+		unslothEnvVar,
+	} from './localAccess'
 	import type { Endpoint } from '../../model/types'
 
 	let {
@@ -34,6 +41,10 @@
 	let loadingModels = $state(false)
 	let modelEditedManually = $state(false)
 	let fetchSeq = 0
+	let localHintOpen = $state(false)
+	let localTrouble = $state(false)
+	let copiedKey = $state('')
+	const origin = extensionOrigin()
 
 	function providerSignature(): string {
 		return JSON.stringify([form.url.trim(), form.apiKey.trim(), form.apiType, modelsUrlText.trim()])
@@ -108,13 +119,27 @@
 				) {
 					form.model = list[0]
 				}
+				localTrouble = false
 			} else if (!silent) {
 				errorKey = 'error.' + (response?.code ?? 'STORAGE_ERROR')
+				markLocalFailure(response?.code)
 			}
 		} catch {
-			if (seq === fetchSeq && !silent) errorKey = 'error.NETWORK'
+			if (seq === fetchSeq && !silent) {
+				errorKey = 'error.NETWORK'
+				markLocalFailure('NETWORK')
+			}
 		} finally {
 			if (seq === fetchSeq) loadingModels = false
+		}
+	}
+
+	function markLocalFailure(code: unknown): void {
+		// Splash, Ollama and others reject unlisted browser origins with 403 and no
+		// CORS headers, which the extension sees as a network error (or AUTH_FAILED).
+		if (isLocalEndpointUrl(form.url) && (code === 'NETWORK' || code === 'AUTH_FAILED')) {
+			localTrouble = true
+			localHintOpen = true
 		}
 	}
 
@@ -122,18 +147,39 @@
 		testing = true
 		errorKey = ''
 		message = ''
-		const response = await chrome.runtime.sendMessage({
-			type: 'testEndpoint',
-			endpointDraft: { ...form, modelsUrl: modelsUrlText.trim() || undefined },
-		})
-		testing = false
-		if (response?.ok) {
-			message = t('endpoint.testOk', {
-				ms: response.latencyMs as number,
-				model: response.model as string,
+		try {
+			const response = await chrome.runtime.sendMessage({
+				type: 'testEndpoint',
+				endpointDraft: { ...form, modelsUrl: modelsUrlText.trim() || undefined },
 			})
-		} else {
-			errorKey = 'error.' + (response?.code ?? 'STORAGE_ERROR')
+			if (response?.ok) {
+				localTrouble = false
+				message = t('endpoint.testOk', {
+					ms: response.latencyMs as number,
+					model: response.model as string,
+				})
+			} else {
+				const code = response?.code ?? 'STORAGE_ERROR'
+				errorKey = 'error.' + code
+				markLocalFailure(code)
+			}
+		} catch {
+			errorKey = 'error.NETWORK'
+			markLocalFailure('NETWORK')
+		} finally {
+			testing = false
+		}
+	}
+
+	async function copyValue(value: string, key: string): Promise<void> {
+		try {
+			await navigator.clipboard.writeText(value)
+			copiedKey = key
+			setTimeout(() => {
+				if (copiedKey === key) copiedKey = ''
+			}, 2000)
+		} catch {
+			// clipboard access denied
 		}
 	}
 
@@ -331,9 +377,91 @@
 		{t('endpoint.canProcessVideo')}
 	</label>
 
+	{#if isLocalEndpointUrl(form.url)}
+		{#snippet helpIcon(tip: string)}
+			<span class="fs-help-icon" role="img" aria-label={tip} title={tip}>?</span>
+		{/snippet}
+		<details class="fs-local-hint" bind:open={localHintOpen} data-testid="local-access-hint">
+			<summary>
+				<span class="fs-hint-label"
+					>{@render helpIcon(t('endpoint.localAccess.tip'))}{t('endpoint.localAccess.title')}</span
+				>
+			</summary>
+			<p class="fs-muted">{t('endpoint.localAccess.why', { origin })}</p>
+			<div class="fs-local-row">
+				<code data-testid="local-origin">{origin}</code>
+				<button
+					class="fs-btn fs-btn-secondary fs-copy-btn"
+					type="button"
+					data-testid="copy-origin"
+					onclick={() => void copyValue(origin, 'origin')}
+					>{copiedKey === 'origin' ? t('common.copied') : t('common.copy')}</button
+				>
+			</div>
+
+			<p class="fs-label fs-hint-label">
+				{@render helpIcon(t('endpoint.localAccess.splashTip'))}{t(
+					'endpoint.localAccess.splashLabel',
+				)}
+			</p>
+			<code class="fs-local-cmd" data-testid="splash-command"
+				>{splashServeCommand(form.url, form.model, origin)}</code
+			>
+			<div class="fs-local-actions">
+				<button
+					class="fs-btn fs-btn-secondary fs-copy-btn"
+					type="button"
+					data-testid="copy-splash-command"
+					onclick={() => void copyValue(splashServeCommand(form.url, form.model, origin), 'splash')}
+					>{copiedKey === 'splash' ? t('common.copied') : t('common.copy')}</button
+				>
+			</div>
+
+			<p class="fs-label fs-hint-label">
+				{@render helpIcon(t('endpoint.localAccess.ollamaTip'))}{t(
+					'endpoint.localAccess.ollamaLabel',
+				)}
+			</p>
+			<code class="fs-local-cmd" data-testid="ollama-command">{ollamaServeCommand(origin)}</code>
+			<div class="fs-local-actions">
+				<button
+					class="fs-btn fs-btn-secondary fs-copy-btn"
+					type="button"
+					data-testid="copy-ollama-command"
+					onclick={() => void copyValue(ollamaServeCommand(origin), 'ollama')}
+					>{copiedKey === 'ollama' ? t('common.copied') : t('common.copy')}</button
+				>
+			</div>
+
+			<p class="fs-label fs-hint-label" data-testid="unsloth-label">
+				{@render helpIcon(t('endpoint.localAccess.unslothTip'))}{t(
+					'endpoint.localAccess.unslothLabel',
+				)}
+			</p>
+			<p class="fs-muted" data-testid="unsloth-text">{t('endpoint.localAccess.unslothText')}</p>
+			<code class="fs-local-cmd" data-testid="unsloth-command">{unslothEnvVar(origin)}</code>
+			<div class="fs-local-actions">
+				<button
+					class="fs-btn fs-btn-secondary fs-copy-btn"
+					type="button"
+					data-testid="copy-unsloth-env"
+					onclick={() => void copyValue(unslothEnvVar(origin), 'unsloth')}
+					>{copiedKey === 'unsloth' ? t('common.copied') : t('common.copy')}</button
+				>
+			</div>
+
+			<p class="fs-muted">{t('endpoint.localAccess.otherHint')}</p>
+		</details>
+	{/if}
+
 	{#if errorKey}<p class="fs-error" role="alert" data-testid="endpoint-error">
 			{errorKey.startsWith('error.') ? t(errorKey) : t(errorKey)}
 		</p>{/if}
+	{#if localTrouble && errorKey}
+		<p class="fs-muted fs-local-trouble" data-testid="local-trouble-hint">
+			{t('endpoint.localAccess.errorHint')}
+		</p>
+	{/if}
 	{#if message}<p class="fs-muted" role="status">{message}</p>{/if}
 
 	<div class="fs-inline-actions">
@@ -374,5 +502,72 @@
 		align-items: center;
 		min-height: 36px;
 		margin-bottom: 4px;
+	}
+	.fs-local-hint {
+		margin-bottom: 16px;
+		padding: 10px 12px;
+		border: 1px solid var(--fs-border, #cbd5e1);
+		border-radius: 8px;
+	}
+	.fs-local-hint summary {
+		cursor: pointer;
+		font-weight: 600;
+	}
+	.fs-local-hint summary .fs-hint-label {
+		display: inline-flex;
+		vertical-align: middle;
+		margin-left: 2px;
+	}
+	.fs-hint-label {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.fs-help-icon {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		border: 1.5px solid currentColor;
+		font-size: 12px;
+		font-weight: 700;
+		line-height: 1;
+		opacity: 0.75;
+		cursor: help;
+	}
+	.fs-help-icon:hover {
+		opacity: 1;
+	}
+	.fs-local-cmd {
+		display: block;
+		padding: 8px;
+		margin-bottom: 6px;
+		border-radius: 6px;
+		background: rgba(100, 116, 139, 0.14);
+		font-family: monospace;
+		font-size: 0.85em;
+		word-break: break-all;
+		user-select: all;
+	}
+	.fs-local-row {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		flex-wrap: wrap;
+		margin-bottom: 10px;
+	}
+	.fs-local-actions {
+		display: flex;
+		gap: 8px;
+		margin-bottom: 10px;
+	}
+	.fs-copy-btn {
+		min-height: 32px;
+	}
+	.fs-local-trouble {
+		margin-bottom: 12px;
 	}
 </style>

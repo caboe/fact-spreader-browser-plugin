@@ -15,12 +15,18 @@
 	let text = $state('')
 	let syncedText = $state('')
 	let notice = $state('')
+	let noticeInfo = $state(false)
 	let saveTimer: ReturnType<typeof setTimeout> | null = null
 	let applyingSelection = false
 	let showRunConflict = $state(false)
 	let mediaSrc = $state<string | null>(null)
 	let seenSent = $state('')
 	let refreshSeq = 0
+
+	function showError(code: string): void {
+		noticeInfo = false
+		notice = code
+	}
 
 	async function refresh(): Promise<void> {
 		if (tabId === null) return
@@ -37,7 +43,7 @@
 			}
 			await afterSnapshot(snapshot)
 		} else {
-			notice = response?.code ?? 'STORAGE_ERROR'
+			showError(response?.code ?? 'STORAGE_ERROR')
 		}
 	}
 
@@ -132,7 +138,7 @@
 		const response = await chrome.runtime.sendMessage({ type: 'startRun', tabId })
 		if (!response?.ok) {
 			if (response?.code === 'RUN_ACTIVE') showRunConflict = true
-			else notice = response?.code ?? 'STORAGE_ERROR'
+			else showError(response?.code ?? 'STORAGE_ERROR')
 		}
 		await refresh()
 	}
@@ -141,7 +147,7 @@
 		const runId = snapshot?.activeRun?.runId
 		if (!runId) return
 		const response = await chrome.runtime.sendMessage({ type: 'cancelRun', runId })
-		if (!response?.ok) notice = response?.code ?? 'RUN_NOT_FOUND'
+		if (!response?.ok) showError(response?.code ?? 'RUN_NOT_FOUND')
 		await refresh()
 	}
 
@@ -152,14 +158,14 @@
 			tabId,
 			patch: { thinking: enabled },
 		})
-		if (!response?.ok) notice = response?.code ?? 'STORAGE_ERROR'
+		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')
 		await refresh()
 	}
 
 	async function reset(): Promise<void> {
 		if (tabId === null) return
 		const response = await chrome.runtime.sendMessage({ type: 'resetDraft', tabId })
-		if (!response?.ok) notice = response?.code ?? 'STORAGE_ERROR'
+		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')
 		await refresh()
 		text = ''
 		syncedText = ''
@@ -174,7 +180,7 @@
 			copied = true
 			setTimeout(() => (copied = false), 1500)
 		} catch {
-			notice = 'STORAGE_ERROR'
+			showError('STORAGE_ERROR')
 		}
 	}
 
@@ -203,8 +209,12 @@
 	async function pickImage(): Promise<void> {
 		if (tabId === null) return
 		const response = await chrome.runtime.sendMessage({ type: 'startImagePick', tabId })
-		if (response?.ok !== true) notice = response?.code ?? 'NO_CONTENT_SCRIPT'
-		else notice = t('popup.pickActive')
+		if (response?.ok === true) {
+			noticeInfo = true
+			notice = t('popup.pickActive')
+		} else {
+			showError(response?.code ?? 'NO_CONTENT_SCRIPT')
+		}
 	}
 
 	async function confirmRunCancel(): Promise<void> {
@@ -224,7 +234,7 @@
 			await chrome.tabs.update(active.tabId, { active: true })
 			await chrome.windows.update((await chrome.tabs.get(active.tabId)).windowId, { focused: true })
 		} catch {
-			notice = 'NO_TAB'
+			showError('NO_TAB')
 		}
 	}
 
@@ -241,7 +251,7 @@
 					tabId = null
 				}
 			}
-			if (tabId === null) notice = 'NO_TAB'
+			if (tabId === null) showError('NO_TAB')
 			await refresh()
 		})()
 		const listener = () => {
@@ -296,9 +306,13 @@
 	</header>
 
 	<main class="fs-popup-main">
-		{#if notice}<p class="fs-error" role="alert">
-				{notice.includes(' ') ? notice : t('error.' + notice)}
-			</p>{/if}
+		{#if notice}
+			{#if noticeInfo}
+				<p class="fs-info" role="status" data-testid="popup-notice">{notice}</p>
+			{:else}
+				<p class="fs-error" role="alert">{t('error.' + notice)}</p>
+			{/if}
+		{/if}
 
 		{#if active && active.tabId !== tabId}
 			<section class="fs-card" data-testid="other-tab-banner">

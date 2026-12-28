@@ -52,6 +52,9 @@
 	--danger: var(--p-burgundy);
 	--danger-hover: oklch(0.32 0.08 15);
 	--danger-soft: var(--p-rose);
+	--success: oklch(0.47 0.11 155);
+	--success-soft: oklch(0.94 0.035 155);
+	--success-border: oklch(0.87 0.05 155);
 	--focus: var(--p-blue-600);
 
 	--header-surface: oklch(0.975 0.005 225 / 0.96);
@@ -388,6 +391,14 @@ h4 {
 	background: var(--danger-soft);
 	border: 1px solid var(--danger-border);
 	color: var(--danger);
+	padding: 10px 12px;
+	border-radius: var(--radius-small);
+}
+
+.fs-info {
+	background: var(--success-soft);
+	border: 1px solid var(--success-border);
+	color: var(--success);
 	padding: 10px 12px;
 	border-radius: var(--radius-small);
 }

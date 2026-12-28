@@ -191,7 +191,6 @@ try {
 
 /** Tracks whether an in-page image pick targets the main input or the context. */
 const imagePickRoles = new Map<number, 'input' | 'context'>()
-
 /** Tracks whether an in-page region pick targets the main input or the context. */
 const regionPickRoles = new Map<number, 'input' | 'context'>()
 
@@ -250,6 +249,50 @@ async function captureFor(tabId: number): Promise<Snapshot['capture']> {
 
 function imageSrcsFromSegments(segments: PageSelectionSegment[]): string[] {
 	return segments.filter((s) => s.type === 'image').map((s) => (s as { src: string }).src)
+}
+
+async function applySegmentsToDraft(
+	tabId: number,
+	text: string,
+	segments: PageSelectionSegment[],
+	rawImageSrcs: unknown[],
+	url: string,
+): Promise<Awaited<ReturnType<typeof coordinator.pageSelectionFromContent>>> {
+	const rawSrcs = rawImageSrcs
+		.filter((s, i, arr): s is string => typeof s === 'string' && arr.indexOf(s) === i)
+		.slice(0, 4)
+	if (!text.trim() && rawSrcs.length === 0) {
+		return { ok: true, draft: session.getDraft(tabId) }
+	}
+	const mediaIds: string[] = []
+	const srcToMediaId = new Map<string, string>()
+	for (const src of rawSrcs) {
+		const scaled = await fetchScaledDataUrl(src)
+		if (!scaled.ok) continue
+		const mediaId = newId()
+		await putMedia({
+			id: mediaId,
+			tabId,
+			kind: 'image',
+			mimeType: 'image/jpeg',
+			dataUrl: scaled.dataUrl,
+			createdAt: Date.now(),
+		})
+		mediaIds.push(mediaId)
+		srcToMediaId.set(src, mediaId)
+	}
+	if (!text.trim() && mediaIds.length === 0) {
+		return { ok: false, code: 'IMAGE_UNAVAILABLE' } satisfies ApiError
+	}
+	const parts = buildInputParts(segments, srcToMediaId)
+	return coordinator.pageSelectionFromContent(
+		tabId,
+		text,
+		url,
+		mediaIds.length > 0
+			? { mediaIds, mimeType: 'image/jpeg', parts: parts.length ? parts : undefined }
+			: undefined,
+	)
 }
 
 /** Stores images from a picked region and appends them and the region text to the context. */
@@ -572,43 +615,13 @@ async function handle(
 			if (!response?.ok) return { ok: false, code: 'NO_CONTENT_SCRIPT' } satisfies ApiError
 			const text = typeof response.text === 'string' ? response.text : ''
 			const segments = Array.isArray(response.segments) ? response.segments : []
-			const rawSrcs = [
-				...imageSrcsFromSegments(segments),
-				...(Array.isArray(response.imageSrcs) ? response.imageSrcs : []),
-			]
-				.filter((s, i, arr) => typeof s === 'string' && arr.indexOf(s) === i)
-				.slice(0, 4)
-			if (!text.trim() && rawSrcs.length === 0) {
-				return { ok: true, draft: session.getDraft(request.tabId) }
-			}
-			const mediaIds: string[] = []
-			const srcToMediaId = new Map<string, string>()
-			for (const src of rawSrcs) {
-				const scaled = await fetchScaledDataUrl(src)
-				if (!scaled.ok) continue
-				const mediaId = newId()
-				await putMedia({
-					id: mediaId,
-					tabId: request.tabId,
-					kind: 'image',
-					mimeType: 'image/jpeg',
-					dataUrl: scaled.dataUrl,
-					createdAt: Date.now(),
-				})
-				mediaIds.push(mediaId)
-				srcToMediaId.set(src, mediaId)
-			}
-			if (!text.trim() && mediaIds.length === 0) {
-				return { ok: false, code: 'IMAGE_UNAVAILABLE' } satisfies ApiError
-			}
-			const parts = buildInputParts(segments, srcToMediaId)
-			return coordinator.pageSelectionFromContent(
+			const extraSrcs = Array.isArray(response.imageSrcs) ? response.imageSrcs : []
+			return applySegmentsToDraft(
 				request.tabId,
 				text,
+				segments,
+				[...imageSrcsFromSegments(segments), ...extraSrcs],
 				response.url ?? url,
-				mediaIds.length > 0
-					? { mediaIds, mimeType: 'image/jpeg', parts: parts.length ? parts : undefined }
-					: undefined,
 			)
 		}
 		case 'startImagePick': {
@@ -689,7 +702,7 @@ async function handle(
 			if (role === 'context') {
 				return applyRegionToContext(tabId, text, segments)
 			}
-			return { ok: false, code: 'UNSUPPORTED' } satisfies ApiError
+			return applySegmentsToDraft(tabId, text, segments, imageSrcsFromSegments(segments), sourceUrl)
 		}
 		case 'capture:imagePicked': {
 			if (sender.tab?.id === undefined) return { ok: false, code: 'NO_TAB' } satisfies ApiError

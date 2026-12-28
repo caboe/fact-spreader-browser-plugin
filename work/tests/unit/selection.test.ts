@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { selectedImageSrcs, selectionSegments } from '../../src/lib/capture/selection'
+import {
+	commonParentElement,
+	segmentsFromNode,
+	selectedImageSrcs,
+	selectionSegments,
+} from '../../src/lib/capture/selection'
 
 function makeSelection(accepted: object[], rangeCount = 1) {
 	const selection = {
@@ -104,6 +109,64 @@ describe('selectionSegments', () => {
 		expect(selectionSegments(selection as never, 'https://example.com/', 2)).toEqual([
 			{ type: 'image', src: 'https://example.com/1.png' },
 			{ type: 'image', src: 'https://example.com/2.png' },
+		])
+	})
+})
+
+describe('commonParentElement', () => {
+	const root = { id: 'root', parentElement: null as unknown as { id: string } | null }
+	const body = { id: 'body', parentElement: root as never }
+	const left = { id: 'left', parentElement: body as never }
+	const leftChild = { id: 'leftChild', parentElement: left as never }
+	const right = { id: 'right', parentElement: body as never }
+
+	it('returns the element itself for a single click (start equals end)', () => {
+		expect(commonParentElement(leftChild, leftChild)).toBe(leftChild)
+	})
+
+	it('returns the first common parent for two nested elements', () => {
+		expect(commonParentElement(leftChild, left)).toBe(left)
+		expect(commonParentElement(left, leftChild)).toBe(left)
+	})
+
+	it('finds the lowest shared ancestor across sibling branches', () => {
+		expect(commonParentElement(leftChild, right)).toBe(body)
+	})
+
+	it('handles null inputs', () => {
+		expect(commonParentElement(left, null)).toBe(left)
+		expect(commonParentElement(null, null)).toBeNull()
+	})
+})
+
+describe('segmentsFromNode', () => {
+	it('extracts segments from an element subtree, including script/style filtering', () => {
+		const text = (value: string) => ({ nodeType: 3, nodeValue: value })
+		const el = (tagName: string, childNodes: unknown[]) => ({ nodeType: 1, tagName, childNodes })
+		const root = el('DIV', [
+			el('P', [text('Behauptung eins')]),
+			el('SCRIPT', [text('evil()')]),
+			{
+				nodeType: 1,
+				tagName: 'IMG',
+				getAttribute: (name: string) => (name === 'src' ? '/bild.png' : null),
+			},
+		])
+		expect(segmentsFromNode(root as never, 'https://example.com/')).toEqual([
+			{ type: 'text', text: 'Behauptung eins' },
+			{ type: 'image', src: 'https://example.com/bild.png' },
+		])
+	})
+
+	it('handles a root element that is itself an image', () => {
+		const img = {
+			nodeType: 1,
+			tagName: 'IMG',
+			src: 'https://example.com/direkt.png',
+			childNodes: [],
+		}
+		expect(segmentsFromNode(img as never, 'https://example.com/')).toEqual([
+			{ type: 'image', src: 'https://example.com/direkt.png' },
 		])
 	})
 })

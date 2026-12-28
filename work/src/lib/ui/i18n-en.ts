@@ -133,8 +133,6 @@ const dict: Record<string, string> = {
 	'popup.placeholder': 'Type a statement or select text on the page …',
 	'popup.contextLabel': 'Optional Context',
 	'popup.contextPickRegion': 'Select area as context',
-	'popup.regionPickActive':
-		'Area selection active – click and drag on the page to choose an area. Press Esc to cancel.',
 	'popup.contextPickImage': 'Add image to context',
 	'popup.contextImagesCount': '{count} image(s)',
 	'popup.contextImageSkipped':
@@ -150,7 +148,9 @@ const dict: Record<string, string> = {
 	'popup.result': 'Result',
 	'popup.noResult': 'No check yet.',
 	'popup.running': 'Check running',
-	'popup.pickImage': 'Pick image on page',
+	'popup.pickRegion': 'Select area',
+	'popup.regionPickActive':
+		'Area selection active – click and drag on the page to choose an area. Press Esc to cancel.',
 	'popup.pickActive': 'Image picking active – click an image on the page.',
 	'popup.pickDone': 'Image taken. Open the extension to start the check.',
 	'popup.acknowledge': 'Got it',

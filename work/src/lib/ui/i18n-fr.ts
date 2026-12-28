@@ -136,8 +136,6 @@ const dict: Record<string, string> = {
 	'popup.placeholder': 'Saisissez une affirmation ou sélectionnez du texte sur la page …',
 	'popup.contextLabel': 'Optional Context',
 	'popup.contextPickRegion': 'Sélectionner une zone comme contexte',
-	'popup.regionPickActive':
-		'Sélection de zone active – cliquez et faites glisser sur la page pour choisir une zone. Échap pour annuler.',
 	'popup.contextPickImage': 'Ajouter une image au contexte',
 	'popup.contextImagesCount': '{count} image(s)',
 	'popup.contextImageSkipped':
@@ -153,7 +151,9 @@ const dict: Record<string, string> = {
 	'popup.result': 'Résultat',
 	'popup.noResult': 'Aucune vérification pour l’instant.',
 	'popup.running': 'Vérification en cours',
-	'popup.pickImage': 'Choisir une image sur la page',
+	'popup.pickRegion': 'Sélectionner une zone',
+	'popup.regionPickActive':
+		'Sélection de zone active – cliquez et faites glisser sur la page pour choisir une zone. Échap pour annuler.',
 	'popup.pickActive': 'Sélection d’image active – cliquez sur une image de la page.',
 	'popup.pickDone': 'Image prise. Ouvrez l’extension pour lancer la vérification.',
 	'popup.acknowledge': 'Compris',

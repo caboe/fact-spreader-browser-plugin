@@ -374,12 +374,12 @@
 		await refresh()
 	}
 
-	async function pickImage(): Promise<void> {
+	async function pickRegion(): Promise<void> {
 		if (tabId === null) return
-		const response = await chrome.runtime.sendMessage({ type: 'startImagePick', tabId })
+		const response = await chrome.runtime.sendMessage({ type: 'startRegionPick', tabId })
 		if (response?.ok === true) {
 			noticeInfo = true
-			notice = t('popup.pickActive')
+			notice = t('popup.regionPickActive')
 		} else {
 			showError(response?.code ?? 'NO_CONTENT_SCRIPT')
 		}
@@ -624,8 +624,10 @@
 				<section class="fs-card" data-testid="other-tab-banner">
 					<p>{t('popup.running')}</p>
 					<div style="display:flex;gap:8px;flex-wrap:wrap">
-						<Button variant="secondary" testid="other-tab-view" onclick={() => void viewRunningTab()}
-							>{t('conflict.goToTab')}</Button
+						<Button
+							variant="secondary"
+							testid="other-tab-view"
+							onclick={() => void viewRunningTab()}>{t('conflict.goToTab')}</Button
 						>
 						<Button variant="secondary" testid="other-tab-cancel" onclick={() => void cancel()}
 							>{t('common.cancel')}</Button
@@ -766,7 +768,11 @@
 				/>
 			{/if}
 
-			<details class="fs-context-details" bind:open={contextOpen} data-testid="popup-context-details">
+			<details
+				class="fs-context-details"
+				bind:open={contextOpen}
+				data-testid="popup-context-details"
+			>
 				<summary class="fs-context-summary">
 					<span class="fs-context-summary-label">{t('popup.contextLabel')}</span>
 					<span class="fs-muted" data-testid="popup-context-count">{contextSummaryMeta}</span>
@@ -871,8 +877,8 @@
 					<Button variant="ghost" testid="popup-reset-btn" onclick={() => void reset()}
 						>{t('common.reset')}</Button
 					>
-					<Button variant="ghost" testid="popup-imagepick-btn" onclick={() => void pickImage()}
-						>{t('popup.pickImage')}</Button
+					<Button variant="ghost" testid="popup-regionpick-btn" onclick={() => void pickRegion()}
+						>{t('popup.pickRegion')}</Button
 					>
 				{/if}
 			</div>
@@ -889,7 +895,9 @@
 					{#if isRunning}<Progress label={t('popup.running')} />{/if}
 					{#if result.error}
 						<p class="fs-error" role="alert">
-							{t('error.' + result.error.code)}{result.error.detail ? ': ' + result.error.detail : ''}
+							{t('error.' + result.error.code)}{result.error.detail
+								? ': ' + result.error.detail
+								: ''}
 						</p>
 					{/if}
 					{#if result.reasoning}

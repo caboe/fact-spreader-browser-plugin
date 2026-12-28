@@ -3,7 +3,7 @@ import { FakeProvider } from '../support/FakeProvider'
 import * as h from './helpers'
 
 type DraftInfo = {
-	input?: { kind?: string; text?: string; mediaId?: string }
+	input?: { kind?: string; text?: string; mediaId?: string; mediaIds?: string[] }
 	context?: { enabled?: boolean; text?: string; mediaIds?: string[] }
 	result?: { state?: string; runId?: string; text?: string }
 } | null
@@ -190,6 +190,62 @@ test('page selection containing both text and an image is combined, and manual t
 	}
 })
 
+test('region picking grabs the common parent on drag, the element itself on click, and Escape cancels', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+
+		// Single image pick button in the main bar is replaced by region picking.
+		await expect(popup.locator('[data-testid="popup-imagepick-btn"]')).toHaveCount(0)
+		await popup.click('[data-testid="popup-regionpick-btn"]')
+
+		// Escape cancels without touching the draft.
+		await page.keyboard.press('Escape')
+		expect(await draftOf(worker, tabId)).toBeNull()
+
+		// Drag from #claim to #pic -> common parent <body> captures text + image.
+		await popup.click('[data-testid="popup-regionpick-btn"]')
+		const claimBox = (await page.locator('#claim').boundingBox())!
+		const picBox = (await page.locator('#pic').boundingBox())!
+		await page.mouse.move(claimBox.x + 3, claimBox.y + claimBox.height / 2)
+		await page.mouse.down()
+		await page.mouse.move(picBox.x + 5, picBox.y + picBox.height / 2, { steps: 5 })
+		await expect(page.locator('body.fs-region-pick-common')).toHaveCount(1)
+		await page.mouse.up()
+
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.input?.text ?? null)
+			.toContain('Die Erde ist rund.')
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.input?.mediaIds?.length ?? 0)
+			.toBe(1)
+		await expect(page.locator('body.fs-region-pick-chosen')).toHaveCount(1)
+		await expect(popup.locator('[data-testid="popup-page-text"]')).toContainText(
+			'Die Erde ist rund.',
+		)
+
+		// Single click on the image itself captures just that image (replaces image picking).
+		await popup.click('[data-testid="popup-regionpick-btn"]')
+		await page.click('#pic')
+		await expect
+			.poll(async () => {
+				const draft = await draftOf(worker, tabId)
+				return draft?.input?.mediaIds?.length ?? 0
+			})
+			.toBe(1)
+		await expect.poll(async () => (await draftOf(worker, tabId))?.input?.kind ?? null).toBe('image')
+		await expect.poll(async () => (await draftOf(worker, tabId))?.input?.text ?? '').toBe('')
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
 test('image picking stores a scaled image in a tab slot and a second pick becomes a PendingCapture dialog', async () => {
 	const provider = new FakeProvider()
 	await provider.start()
@@ -364,11 +420,11 @@ test('a new run during an active run needs confirmation, restart keeps the parti
 			.toBe('STREAMING')
 		const firstRunId = (await draftOf(worker, tabId))?.result?.runId
 
-		// While the run is active here, Check/Reset/Pick Image are replaced by Cancel and inputs are disabled.
+		// While the run is active here, Check/Reset/Select Area are replaced by Cancel and inputs are disabled.
 		await expect(popup.locator('[data-testid="popup-cancel-btn"]')).toBeVisible()
 		await expect(popup.locator('[data-testid="popup-check-btn"]')).toHaveCount(0)
 		await expect(popup.locator('[data-testid="popup-reset-btn"]')).toHaveCount(0)
-		await expect(popup.locator('[data-testid="popup-imagepick-btn"]')).toHaveCount(0)
+		await expect(popup.locator('[data-testid="popup-regionpick-btn"]')).toHaveCount(0)
 		await expect(popup.locator('[data-testid="popup-input"]')).toBeDisabled()
 		await expect(popup.locator('[data-testid="popup-thinking-toggle"]')).toBeDisabled()
 

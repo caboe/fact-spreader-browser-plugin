@@ -81,14 +81,21 @@
 
 	async function selectEndpoint(endpoint: Endpoint): Promise<void> {
 		if (!settings) return
-		await saveSettings('endpoints', { ...settings.endpoints, selectedId: endpoint.id, lastUsedId: endpoint.id })
+		await saveSettings('endpoints', {
+			...settings.endpoints,
+			selectedId: endpoint.id,
+			lastUsedId: endpoint.id,
+		})
 	}
 
 	async function deleteEndpoint(endpoint: Endpoint): Promise<void> {
 		if (!settings) return
 		if (!confirm(t('endpoint.deleteConfirm'))) return
 		const list = settings.endpoints.list.filter((entry) => entry.id !== endpoint.id)
-		const selectedId = settings.endpoints.selectedId === endpoint.id ? (list[0]?.id ?? null) : settings.endpoints.selectedId
+		const selectedId =
+			settings.endpoints.selectedId === endpoint.id
+				? (list[0]?.id ?? null)
+				: settings.endpoints.selectedId
 		await saveSettings('endpoints', { ...settings.endpoints, list, selectedId })
 		if (editing?.id === endpoint.id) editing = null
 	}
@@ -115,7 +122,8 @@
 		if (!settings) return
 		await saveSettings('ui', { ...settings.ui, hasSeenIntroduction: true })
 		intro = false
-		if (location.hash === '#intro') history.replaceState(null, '', location.pathname + location.search)
+		if (location.hash === '#intro')
+			history.replaceState(null, '', location.pathname + location.search)
 	}
 
 	onMount(() => {
@@ -153,7 +161,12 @@
 			<section class="fs-card" data-testid="intro" id="intro" aria-label={t('intro.title')}>
 				<h1 class="fs-page-title">{t('intro.title')}</h1>
 				<p>{t('intro.body')}</p>
-				<button class="fs-btn fs-btn-primary" type="button" data-testid="intro-start" onclick={() => void dismissIntro()}>
+				<button
+					class="fs-btn fs-btn-primary"
+					type="button"
+					data-testid="intro-start"
+					onclick={() => void dismissIntro()}
+				>
 					{t('intro.start')}
 				</button>
 			</section>
@@ -206,13 +219,20 @@
 						<EndpointForm
 							endpoint={editing}
 							isNew={editingNew}
-							existingTitles={settings.endpoints.list.filter((entry) => entry.id !== editing?.id).map((entry) => entry.title)}
+							existingTitles={settings.endpoints.list
+								.filter((entry) => entry.id !== editing?.id)
+								.map((entry) => entry.title)}
 							onsave={saveEndpoint}
 							oncancel={() => (editing = null)}
 						/>
 					{/key}
 				{:else}
-					<button class="fs-btn fs-btn-secondary" type="button" data-testid="endpoint-add" onclick={startAdd}>
+					<button
+						class="fs-btn fs-btn-secondary"
+						type="button"
+						data-testid="endpoint-add"
+						onclick={startAdd}
+					>
 						{t('endpoint.add')}
 					</button>
 				{/if}
@@ -225,7 +245,11 @@
 
 			<section id="answer" class="fs-card fs-section" aria-labelledby="answer-heading">
 				<h2 id="answer-heading">{t('answer.section')}</h2>
-				{#key defaultsKey}<SamplingForm defaults={settings.defaults} roles={settings.roles} onsave={saveDefaults} />{/key}
+				{#key defaultsKey}<SamplingForm
+						defaults={settings.defaults}
+						roles={settings.roles}
+						onsave={saveDefaults}
+					/>{/key}
 			</section>
 
 			<section id="rag" class="fs-card fs-section" aria-labelledby="rag-heading">

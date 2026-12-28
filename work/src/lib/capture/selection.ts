@@ -2,7 +2,7 @@ export const MAX_SELECTION_IMAGES = 4
 
 import type { PageSelectionSegment } from '../model/types'
 
-interface MinimalNode {
+export interface MinimalNode {
 	nodeType: number
 	nodeValue?: string | null
 	textContent?: string | null
@@ -35,6 +35,16 @@ export function selectionSegments(
 	max = MAX_SELECTION_IMAGES,
 ): PageSelectionSegment[] {
 	if (!selection || selection.rangeCount === 0) return []
+	const roots: MinimalNode[] = []
+	for (let r = 0; r < selection.rangeCount; r++) roots.push(selection.getRangeAt(r).cloneContents())
+	return segmentsFromRoots(roots, baseUrl, max)
+}
+
+function segmentsFromRoots(
+	roots: MinimalNode[],
+	baseUrl: string,
+	max: number,
+): PageSelectionSegment[] {
 	const raw: PageSelectionSegment[] = []
 	const seen = new Set<string>()
 	let imageCount = 0
@@ -62,9 +72,7 @@ export function selectionSegments(
 		for (let i = 0; i < children.length; i++) walk(children[i])
 	}
 
-	for (let r = 0; r < selection.rangeCount; r++) {
-		walk(selection.getRangeAt(r).cloneContents())
-	}
+	for (const root of roots) walk(root)
 
 	// Merge neighbouring text nodes and drop pure-whitespace gaps.
 	const merged: PageSelectionSegment[] = []
@@ -79,6 +87,36 @@ export function selectionSegments(
 		}
 	}
 	return merged
+}
+
+/**
+ * Extracts ordered text and image segments from a concrete element (including
+ * the element itself when it is an image).
+ */
+export function segmentsFromNode(
+	root: MinimalNode | null | undefined,
+	baseUrl: string,
+	max = MAX_SELECTION_IMAGES,
+): PageSelectionSegment[] {
+	if (!root) return []
+	return segmentsFromRoots([root], baseUrl, max)
+}
+
+/**
+ * Lowest common ancestor of two elements (or the element itself when equal).
+ */
+export function commonParentElement<T extends { parentElement: T | null }>(
+	a: T | null,
+	b: T | null,
+): T | null {
+	if (!a || !b) return a ?? b
+	if (a === b) return a
+	const ancestors = new Set<T>()
+	for (let cur: T | null = a; cur; cur = cur.parentElement) ancestors.add(cur)
+	for (let cur: T | null = b; cur; cur = cur.parentElement) {
+		if (ancestors.has(cur)) return cur
+	}
+	return null
 }
 
 interface RangeLike {

@@ -19,7 +19,14 @@
 
 <header class="fs-options-header">
 	<div class="fs-page-inner fs-options-header-inner">
-		<a class="fs-brand" href="#start" onclick={(e) => { e.preventDefault(); go('start') }}>
+		<a
+			class="fs-brand"
+			href="#start"
+			onclick={(e) => {
+				e.preventDefault()
+				go('start')
+			}}
+		>
 			<img src="/brand/Fact-Spreader_Logo_RGB-Haken.svg" alt="" />
 			<span>Fact Spreader</span>
 		</a>

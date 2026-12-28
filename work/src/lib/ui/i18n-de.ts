@@ -135,8 +135,6 @@ const dict: Record<string, string> = {
 	'popup.placeholder': 'Aussage eingeben oder auf der Seite markieren …',
 	'popup.contextLabel': 'Optional Context',
 	'popup.contextPickRegion': 'Bereich als Kontext auswählen',
-	'popup.regionPickActive':
-		'Bereichsauswahl aktiv – klicke auf die Seite und ziehe bei gedrückter Taste. Esc bricht ab.',
 	'popup.contextPickImage': 'Bild zum Kontext hinzufügen',
 	'popup.contextImagesCount': '{count} Bild(er)',
 	'popup.contextImageSkipped':
@@ -152,7 +150,9 @@ const dict: Record<string, string> = {
 	'popup.result': 'Ergebnis',
 	'popup.noResult': 'Noch keine Prüfung.',
 	'popup.running': 'Prüfung läuft',
-	'popup.pickImage': 'Bild auf der Seite wählen',
+	'popup.pickRegion': 'Bereich auswählen',
+	'popup.regionPickActive':
+		'Bereichsauswahl aktiv – klicke auf die Seite und ziehe bei gedrückter Taste. Esc bricht ab.',
 	'popup.pickActive': 'Bildauswahl aktiv – klicke ein Bild auf der Seite an.',
 	'popup.pickDone': 'Bild übernommen. Öffne die Erweiterung, um die Prüfung zu starten.',
 	'popup.acknowledge': 'Verstanden',

@@ -184,6 +184,9 @@ test('roles: override, restore, custom role and template placeholder warning', a
 		page.on('dialog', (dialog) => void dialog.accept())
 		await page.goto('chrome-extension://' + extensionId + '/options.html')
 
+		await expect(page.locator('#role-text-scientist')).toBeHidden()
+		await page.click('[data-testid="role-toggle-scientist"]')
+		await expect(page.locator('#role-text-scientist')).toBeVisible()
 		await page.fill('#role-text-scientist', 'Meine geänderte Rolle')
 		await page.click('[data-testid="role-save-scientist"]')
 		await expect
@@ -218,6 +221,7 @@ test('roles: override, restore, custom role and template placeholder warning', a
 			})
 			.toBe(1)
 
+		await page.click('[data-testid="role-template-toggle"]')
 		await page.fill('[data-testid="role-template"]', 'Vorlage ohne Platzhalter')
 		await expect(page.locator('[data-testid="role-template-warning"]')).toBeVisible()
 		await page.click('[data-testid="role-template-save"]')

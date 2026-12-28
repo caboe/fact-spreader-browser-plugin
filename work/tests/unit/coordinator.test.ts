@@ -300,6 +300,39 @@ describe('run coordinator', () => {
 		expect(session.getDraft(1)?.context.mediaIds).toEqual([])
 	})
 
+	it('appends region text and images to context without touching main input and respects the image cap', async () => {
+		const fetchImpl = vi.fn() as unknown as typeof fetch
+		const { coord, session, mediaStore } = await setup(fetchImpl)
+		for (const id of ['r1', 'r2', 'r3', 'r4', 'r5']) {
+			mediaStore[id] = { mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,' + id }
+		}
+
+		await coord.addContextRegion(1, 'Erster Bereich', ['r1', 'r2'])
+		expect(session.getDraft(1)?.context).toEqual({
+			enabled: true,
+			text: 'Erster Bereich',
+			mediaIds: ['r1', 'r2'],
+		})
+		expect(session.getDraft(1)?.input.text).toBe('Die Erde ist flach')
+
+		await coord.addContextRegion(1, 'Zweiter Bereich', ['r3', 'r4', 'r5'])
+		expect(session.getDraft(1)?.context.text).toBe('Erster Bereich\n\nZweiter Bereich')
+		expect(session.getDraft(1)?.context.mediaIds).toEqual(['r1', 'r2', 'r3', 'r4'])
+
+		// Pure text region on empty context draft enables context with text only.
+		await session.setDraft(2, {
+			input: { kind: 'text', text: '', source: 'typed', edited: false },
+			context: { enabled: false, text: '' },
+			updatedAt: 1,
+		})
+		await coord.addContextRegion(2, 'Nur Text im Kontext', [])
+		expect(session.getDraft(2)?.context).toEqual({
+			enabled: true,
+			text: 'Nur Text im Kontext',
+			mediaIds: undefined,
+		})
+	})
+
 	it('skips context images for non-vision endpoints with a warning and deletes removed context media', async () => {
 		const bodies: Record<string, unknown>[] = []
 		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {

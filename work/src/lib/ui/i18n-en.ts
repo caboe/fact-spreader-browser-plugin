@@ -126,6 +126,9 @@ const dict: Record<string, string> = {
 	'selection.imagesCount': '+ {count} image(s) selected on the page',
 	'popup.placeholder': 'Type a statement or select text on the page …',
 	'popup.contextLabel': 'Optional Context',
+	'popup.contextPickRegion': 'Select area as context',
+	'popup.regionPickActive':
+		'Area selection active – click and drag on the page to choose an area. Press Esc to cancel.',
 	'popup.contextPickImage': 'Add image to context',
 	'popup.contextImagesCount': '{count} image(s)',
 	'popup.contextImageSkipped':

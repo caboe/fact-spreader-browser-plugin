@@ -174,8 +174,12 @@ try {
 /** Tracks whether an in-page image pick targets the main input or the context. */
 const imagePickRoles = new Map<number, 'input' | 'context'>()
 
+/** Tracks whether an in-page region pick targets the main input or the context. */
+const regionPickRoles = new Map<number, 'input' | 'context'>()
+
 chrome.tabs.onRemoved.addListener((tabId) => {
 	imagePickRoles.delete(tabId)
+	regionPickRoles.delete(tabId)
 	void coordinator.handleTabRemoved(tabId).catch(() => {})
 	void deleteMediaForTab(tabId).catch(() => {})
 })
@@ -228,6 +232,36 @@ async function captureFor(tabId: number): Promise<Snapshot['capture']> {
 
 function imageSrcsFromSegments(segments: PageSelectionSegment[]): string[] {
 	return segments.filter((s) => s.type === 'image').map((s) => (s as { src: string }).src)
+}
+
+/** Stores images from a picked region and appends them and the region text to the context. */
+async function applyRegionToContext(
+	tabId: number,
+	text: string,
+	segments: PageSelectionSegment[],
+): Promise<{ ok: true; draft: ReturnType<typeof session.getDraft> } | ApiError> {
+	const rawSrcs = imageSrcsFromSegments(segments)
+		.filter((s, i, arr) => arr.indexOf(s) === i)
+		.slice(0, 4)
+	const mediaIds: string[] = []
+	for (const src of rawSrcs) {
+		const scaled = await fetchScaledDataUrl(src)
+		if (!scaled.ok) continue
+		const mediaId = newId()
+		await putMedia({
+			id: mediaId,
+			tabId,
+			kind: 'image',
+			mimeType: 'image/jpeg',
+			dataUrl: scaled.dataUrl,
+			createdAt: Date.now(),
+		})
+		mediaIds.push(mediaId)
+	}
+	if (!text.trim() && rawSrcs.length > 0 && mediaIds.length === 0) {
+		return { ok: false, code: 'IMAGE_UNAVAILABLE' } satisfies ApiError
+	}
+	return coordinator.addContextRegion(tabId, text, mediaIds)
 }
 
 function buildInputParts(
@@ -568,6 +602,12 @@ async function handle(
 		case 'stopImagePick':
 			imagePickRoles.delete(request.tabId)
 			return sendToContent(request.tabId, { type: 'capture:stopImagePick' })
+		case 'startRegionPick': {
+			regionPickRoles.set(request.tabId, request.role === 'context' ? 'context' : 'input')
+			const started = await sendToContent(request.tabId, { type: 'capture:startRegionPick' })
+			if (!started.ok) regionPickRoles.delete(request.tabId)
+			return started
+		}
 		case 'listModels': {
 			const draft = findEndpointDraft(request.endpointDraft)
 			if (!draft) return { ok: false, code: 'BAD_RESPONSE' } satisfies ApiError
@@ -614,8 +654,25 @@ async function handle(
 		case 'capture:getSelection':
 		case 'capture:startImagePick':
 		case 'capture:stopImagePick':
+		case 'capture:startRegionPick':
 		case 'capture:resolveVideo':
 			return { ok: false, code: 'UNSUPPORTED' } satisfies ApiError
+		case 'capture:regionPicked': {
+			if (sender.tab?.id === undefined) return { ok: false, code: 'NO_TAB' } satisfies ApiError
+			const tabId = sender.tab.id
+			const sourceUrl = request.sourceUrl ?? sender.tab.url ?? ''
+			if (sourceUrl && !isAllowedTabUrl(sourceUrl)) {
+				return { ok: false, code: 'RESTRICTED_URL' } satisfies ApiError
+			}
+			const segments = Array.isArray(request.segments) ? request.segments : []
+			const text = typeof request.text === 'string' ? request.text : ''
+			const role = regionPickRoles.get(tabId) ?? 'input'
+			regionPickRoles.delete(tabId)
+			if (role === 'context') {
+				return applyRegionToContext(tabId, text, segments)
+			}
+			return { ok: false, code: 'UNSUPPORTED' } satisfies ApiError
+		}
 		case 'capture:imagePicked': {
 			if (sender.tab?.id === undefined) return { ok: false, code: 'NO_TAB' } satisfies ApiError
 			const role = imagePickRoles.get(sender.tab.id) ?? 'input'

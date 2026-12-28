@@ -279,6 +279,56 @@ test('context image picking adds an image to context without replacing input, se
 	}
 })
 
+test('context region picking appends region text and images to context without replacing input', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId,
+			patch: {
+				input: { kind: 'text', text: 'Meine Eingabeaussage', source: 'typed', edited: true },
+			},
+		})
+
+		// Open context section and pick a single text element into the context.
+		await popup.click('[data-testid="popup-context-details"] summary')
+		await popup.click('[data-testid="popup-context-regionpick-btn"]')
+		await page.click('#claim')
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.context?.text ?? '')
+			.toContain('Die Erde ist rund.')
+
+		// Drag a larger area as context: text is appended, image lands in context mediaIds.
+		await popup.click('[data-testid="popup-context-regionpick-btn"]')
+		const claimBox = (await page.locator('#claim').boundingBox())!
+		const picBox = (await page.locator('#pic').boundingBox())!
+		await page.mouse.move(claimBox.x + 3, claimBox.y + claimBox.height / 2)
+		await page.mouse.down()
+		await page.mouse.move(picBox.x + 5, picBox.y + picBox.height / 2, { steps: 5 })
+		await page.mouse.up()
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.context?.mediaIds?.length ?? 0)
+			.toBe(1)
+		const draft = await draftOf(worker, tabId)
+		expect(draft?.context?.enabled).toBe(true)
+		expect(draft?.context?.text).toContain('Die Erde ist rund.')
+		expect(draft?.input?.kind).toBe('text')
+		expect(draft?.input?.text).toBe('Meine Eingabeaussage')
+		await expect(popup.locator('[data-testid="popup-context"]')).toHaveValue(
+			draft?.context?.text ?? '',
+		)
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
 test('a new run during an active run needs confirmation, restart keeps the partial text; abort cancels', async () => {
 	const provider = new FakeProvider()
 	await provider.start()

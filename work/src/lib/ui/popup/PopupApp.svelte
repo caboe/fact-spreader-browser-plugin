@@ -396,6 +396,22 @@
 		}
 	}
 
+	async function pickContextRegion(): Promise<void> {
+		if (tabId === null) return
+		contextOpen = true
+		const response = await chrome.runtime.sendMessage({
+			type: 'startRegionPick',
+			tabId,
+			role: 'context',
+		})
+		if (response?.ok === true) {
+			noticeInfo = true
+			notice = t('popup.regionPickActive')
+		} else {
+			showError(response?.code ?? 'NO_CONTENT_SCRIPT')
+		}
+	}
+
 	async function removeContextImage(id: string): Promise<void> {
 		if (tabId === null || isActiveHere) return
 		const remaining = contextImageIds(snapshot?.draft).filter((item) => item !== id)
@@ -781,6 +797,12 @@
 				<div class="fs-context-actions">
 					<Button
 						variant="ghost"
+						testid="popup-context-regionpick-btn"
+						disabled={isActiveHere}
+						onclick={() => void pickContextRegion()}>{t('popup.contextPickRegion')}</Button
+					>
+					<Button
+						variant="ghost"
 						testid="popup-context-imagepick-btn"
 						disabled={isActiveHere || contextIds.length >= 4}
 						onclick={() => void pickContextImage()}>{t('popup.contextPickImage')}</Button
@@ -983,6 +1005,9 @@
 	}
 	.fs-context-actions {
 		margin-top: 6px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 	.fs-wordcount {
 		display: flex;

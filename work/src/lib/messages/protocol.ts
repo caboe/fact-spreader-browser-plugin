@@ -37,6 +37,12 @@ export interface StopImagePickRequest {
 	type: 'stopImagePick'
 	tabId: number
 }
+export interface StartRegionPickRequest {
+	type: 'startRegionPick'
+	tabId: number
+	/** Where the picked region goes: main input (default) or context. */
+	role?: 'input' | 'context'
+}
 export interface SetResultSeenRequest {
 	type: 'setResultSeen'
 	tabId: number
@@ -77,6 +83,9 @@ export interface CaptureStartImagePickRequest {
 export interface CaptureStopImagePickRequest {
 	type: 'capture:stopImagePick'
 }
+export interface CaptureStartRegionPickRequest {
+	type: 'capture:startRegionPick'
+}
 export interface CaptureResolveVideoRequest {
 	type: 'capture:resolveVideo'
 }
@@ -85,6 +94,12 @@ export interface CaptureImagePickedRequest {
 	srcUrl: string
 	sourceUrl?: string
 	dataUrl?: string
+}
+export interface CaptureRegionPickedRequest {
+	type: 'capture:regionPicked'
+	segments: import('../model/types').PageSelectionSegment[]
+	text?: string
+	sourceUrl?: string
 }
 
 export type UiRequest =
@@ -96,6 +111,7 @@ export type UiRequest =
 	| ApplyPageSelectionRequest
 	| StartImagePickRequest
 	| StopImagePickRequest
+	| StartRegionPickRequest
 	| SetResultSeenRequest
 	| ListModelsRequest
 	| TestEndpointRequest
@@ -106,8 +122,10 @@ export type ContentRequest =
 	| CaptureGetSelectionRequest
 	| CaptureStartImagePickRequest
 	| CaptureStopImagePickRequest
+	| CaptureStartRegionPickRequest
 	| CaptureResolveVideoRequest
 	| CaptureImagePickedRequest
+	| CaptureRegionPickedRequest
 
 export type ProtocolRequest = UiRequest | ContentRequest
 
@@ -128,6 +146,7 @@ const TYPES = new Set<string>([
 	'applyPageSelection',
 	'startImagePick',
 	'stopImagePick',
+	'startRegionPick',
 	'setResultSeen',
 	'listModels',
 	'testEndpoint',
@@ -136,6 +155,8 @@ const TYPES = new Set<string>([
 	'capture:getSelection',
 	'capture:startImagePick',
 	'capture:stopImagePick',
+	'capture:startRegionPick',
+	'capture:regionPicked',
 	'capture:resolveVideo',
 	'capture:imagePicked',
 ])

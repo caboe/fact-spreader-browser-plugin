@@ -128,6 +128,9 @@ const dict: Record<string, string> = {
 	'selection.imagesCount': '+ {count} imagem(ns) selecionada(s) na página',
 	'popup.placeholder': 'Escreva uma afirmação ou selecione texto na página …',
 	'popup.contextLabel': 'Optional Context',
+	'popup.contextPickRegion': 'Selecionar área como contexto',
+	'popup.regionPickActive':
+		'Seleção de área ativa – clique e arraste na página para escolher uma área. Esc para cancelar.',
 	'popup.contextPickImage': 'Adicionar imagem ao contexto',
 	'popup.contextImagesCount': '{count} imagem(ns)',
 	'popup.contextImageSkipped':

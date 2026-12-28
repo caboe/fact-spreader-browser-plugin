@@ -787,6 +787,54 @@ export class Coordinator {
 		return { ok: true, draft }
 	}
 
+	/** Appends region text and images to the draft's context without touching the main input. */
+	async addContextRegion(
+		tabId: number,
+		text: string,
+		mediaIds: string[],
+	): Promise<Ok<{ draft: Draft }> | ApiError> {
+		const now = this.now()
+		const base: Draft = this.deps.session.getDraft(tabId) ?? {
+			input: { kind: 'text', text: '', source: 'typed', edited: false },
+			context: { enabled: false, text: '' },
+			updatedAt: now,
+		}
+		const existingIds = contextImageIds(base.context)
+		const newIds: string[] = []
+		for (const id of mediaIds) {
+			if (existingIds.includes(id) || newIds.includes(id)) continue
+			if (existingIds.length + newIds.length >= MAX_CONTEXT_IMAGES) break
+			newIds.push(id)
+		}
+		const dropped = mediaIds.filter((id) => !newIds.includes(id))
+		for (const id of dropped) {
+			try {
+				await this.deps.deleteMedia?.(id)
+			} catch {
+				// media cleanup is best effort
+			}
+		}
+		const mergedIds = [...existingIds, ...newIds]
+		const trimmed = text.trim()
+		const prevText = base.context.text.trimEnd()
+		const mergedText =
+			trimmed && prevText.trim() ? prevText + '\n\n' + trimmed : trimmed || base.context.text
+		const hasContent = Boolean(mergedText.trim() || mergedIds.length)
+		if (!hasContent) return { ok: true, draft: base }
+		const draft: Draft = {
+			...base,
+			context: {
+				...base.context,
+				enabled: true,
+				text: mergedText,
+				mediaIds: mergedIds.length ? mergedIds : base.context.mediaIds,
+			},
+			updatedAt: now,
+		}
+		await this.deps.session.setDraft(tabId, draft)
+		this.change()
+		return { ok: true, draft }
+	}
 	/** Applies a capture directly to an empty slot or parks it as a PendingCapture. */
 	async applyCapture(
 		tabId: number,

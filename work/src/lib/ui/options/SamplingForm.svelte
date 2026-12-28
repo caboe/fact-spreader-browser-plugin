@@ -32,7 +32,6 @@
 </script>
 
 <section class="fs-card" data-testid="sampling-form">
-	<h2>{t('answer.section')}</h2>
 	<div class="fs-field">
 		<label class="fs-label" for="word-count">{t('answer.wordCount')}</label>
 		<input class="fs-input" id="word-count" data-testid="word-count-input" type="number" min="3" max="500" bind:value={wordCount} />
@@ -66,8 +65,8 @@
 </section>
 
 <style>
-	.fs-field { margin-bottom: 12px; }
-	.fs-sampling-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; }
-	.fs-actions { display: flex; align-items: center; gap: 10px; }
-	fieldset { border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 10px; }
+	.fs-field { margin-bottom: 16px; }
+	.fs-sampling-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
+	.fs-actions { margin-bottom: 0; }
+	fieldset { border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 12px 16px; margin: 0 0 16px; }
 </style>

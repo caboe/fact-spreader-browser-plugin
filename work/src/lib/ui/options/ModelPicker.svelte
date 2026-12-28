@@ -6,9 +6,9 @@
 </script>
 
 {#if models && models.list.length > 0}
-	<div>
-		<label class="fs-label" for="model-picker-select">{t('endpoint.model')}</label>
+	<div class="fs-model-picker">
 		<select
+			aria-label={t('endpoint.model')}
 			class="fs-select"
 			id="model-picker-select"
 			data-testid="model-picker"
@@ -22,3 +22,7 @@
 		<p class="fs-muted">{new Date(models.fetchedAt).toLocaleString()}</p>
 	</div>
 {/if}
+
+<style>
+	.fs-model-picker { margin-top: 8px; }
+</style>

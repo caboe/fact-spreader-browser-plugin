@@ -175,7 +175,7 @@
 		void save()
 	}}
 >
-	<h3 style="margin-top:0">{isNew ? t('endpoint.add') : t('endpoint.edit')}</h3>
+	<h3>{isNew ? t('endpoint.add') : t('endpoint.edit')}</h3>
 
 	{#if isNew}
 		<div class="fs-field">
@@ -336,7 +336,7 @@
 		</p>{/if}
 	{#if message}<p class="fs-muted" role="status">{message}</p>{/if}
 
-	<div class="fs-inline-actions" style="margin-top:12px">
+	<div class="fs-inline-actions">
 		<button class="fs-btn fs-btn-primary" type="submit" data-testid="endpoint-save"
 			>{t('common.save')}</button
 		>
@@ -363,18 +363,16 @@
 
 <style>
 	.fs-field {
-		margin-bottom: 12px;
+		margin-bottom: 16px;
 	}
 	.fs-inline-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		align-items: center;
+		margin-bottom: 0;
 	}
 	.fs-check {
 		display: flex;
 		gap: 8px;
 		align-items: center;
-		min-height: 32px;
+		min-height: 36px;
+		margin-bottom: 4px;
 	}
 </style>

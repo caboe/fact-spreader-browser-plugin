@@ -65,12 +65,11 @@
 	}
 </script>
 
-<section data-testid="role-editor">
-	<h2>{t('role.section')}</h2>
+<div class="fs-role-stack" data-testid="role-editor">
 
 	{#each basicRoles as role (role.id)}
 		<article class="fs-card" data-testid={'role-builtin-' + role.id}>
-			<h3 style="margin-top:0">{role.id} <span class="fs-muted">· {t('role.builtin')}</span></h3>
+			<h3>{role.id} <span class="fs-muted">· {t('role.builtin')}</span></h3>
 			<label class="fs-label" for={'role-text-' + role.id}>{t('role.text')}</label>
 			<textarea class="fs-textarea" id={'role-text-' + role.id} rows="8" bind:value={drafts[role.id]}></textarea>
 			<div class="fs-inline-actions">
@@ -88,7 +87,9 @@
 				<input class="fs-input" id={'role-id-' + index} bind:value={role.id} />
 				<label class="fs-label" for={'role-role-' + index}>{t('role.text')}</label>
 				<textarea class="fs-textarea" id={'role-role-' + index} rows="4" bind:value={role.role}></textarea>
-				<button class="fs-btn fs-btn-ghost" type="button" onclick={() => void deleteCustom(index)}>{t('common.delete')}</button>
+				<div class="fs-inline-actions" style="margin-bottom:0">
+					<button class="fs-btn fs-btn-ghost" type="button" onclick={() => void deleteCustom(index)}>{t('common.delete')}</button>
+				</div>
 			</div>
 		{/each}
 		<div class="fs-inline-actions">
@@ -103,8 +104,7 @@
 		{#if missing.length > 0}
 			<p class="fs-error" role="alert" data-testid="role-template-warning">{t('role.missing')}</p>
 		{/if}
-		<label class="fs-label" for="role-template-text">{t('role.template')}</label>
-		<textarea class="fs-textarea" id="role-template-text" data-testid="role-template" rows="14" bind:value={templateText}></textarea>
+		<textarea class="fs-textarea" aria-label={t('role.template')} data-testid="role-template" rows="14" bind:value={templateText}></textarea>
 		<div class="fs-inline-actions">
 			<button class="fs-btn fs-btn-primary" type="button" data-testid="role-template-save" onclick={() => void saveTemplate()}>{t('common.save')}</button>
 			<button class="fs-btn fs-btn-ghost" type="button" data-testid="role-template-restore" onclick={() => void restoreTemplate()}>{t('role.restore')}</button>
@@ -113,9 +113,11 @@
 
 	{#if error}<p class="fs-error" role="alert">{t(error)}</p>{/if}
 	{#if message}<p class="fs-muted" role="status">{message}</p>{/if}
-</section>
+</div>
 
 <style>
-	.fs-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-	.fs-custom-role { border-bottom: 1px dashed var(--border); padding-bottom: 12px; margin-bottom: 12px; }
+	.fs-role-stack { display: flex; flex-direction: column; gap: 16px; }
+	.fs-custom-role { border-bottom: 1px dashed var(--border); padding-bottom: 16px; margin-bottom: 16px; }
+	.fs-custom-role .fs-input, .fs-custom-role .fs-textarea { margin-bottom: 12px; }
+	.fs-custom-role .fs-label { margin-top: 4px; }
 </style>

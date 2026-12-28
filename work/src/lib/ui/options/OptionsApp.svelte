@@ -125,7 +125,7 @@
 
 	{#if intro && settings}
 		<section class="fs-card" data-testid="intro" id="intro" aria-label={t('intro.title')}>
-			<h1 class="fs-page-title" style="font-size: clamp(32px, 8vw, 56px)">{t('intro.title')}</h1>
+			<h1 class="fs-page-title">{t('intro.title')}</h1>
 			<p>{t('intro.body')}</p>
 			<button class="fs-btn fs-btn-primary" type="button" data-testid="intro-start" onclick={() => void dismissIntro()}>
 				{t('intro.start')}
@@ -134,12 +134,12 @@
 	{/if}
 
 	{#if settings}
-		<section id="start">
+		<section id="start" class="fs-card">
 			<h1 class="fs-page-title" data-testid="options-title">{t('app.title')}</h1>
 			<p>{t('options.tagline')}</p>
 		</section>
 
-		<section id="endpoints" aria-labelledby="endpoints-heading">
+		<section id="endpoints" class="fs-card fs-section" aria-labelledby="endpoints-heading">
 			<h2 id="endpoints-heading">{t('endpoint.section')}</h2>
 			{#if settings.endpoints.list.length === 0}
 				<p class="fs-muted">{t('endpoint.empty')}</p>
@@ -172,22 +172,22 @@
 			{/if}
 		</section>
 
-		<section id="roles" aria-labelledby="roles-heading">
+		<section id="roles" class="fs-card fs-section" aria-labelledby="roles-heading">
 			<h2 id="roles-heading">{t('role.section')}</h2>
 			{#key rolesKey}<RoleEditor roles={settings.roles} onsave={saveRoles} />{/key}
 		</section>
 
-		<section id="answer" aria-labelledby="answer-heading">
+		<section id="answer" class="fs-card fs-section" aria-labelledby="answer-heading">
 			<h2 id="answer-heading">{t('answer.section')}</h2>
 			{#key defaultsKey}<SamplingForm defaults={settings.defaults} roles={settings.roles} onsave={saveDefaults} />{/key}
 		</section>
 
-		<section id="rag" aria-labelledby="rag-heading">
+		<section id="rag" class="fs-card fs-section" aria-labelledby="rag-heading">
 			<h2 id="rag-heading">{t('rag.section')}</h2>
 			{#key ragKey}<RagList ragEndpoints={settings.ragEndpoints} onsave={saveRag} />{/key}
 		</section>
 
-		<section id="privacy">
+		<section id="privacy" class="fs-card" aria-labelledby="privacy-heading">
 			<PrivacyPanel {version} />
 		</section>
 	{/if}
@@ -206,18 +206,22 @@
 		top: 8px;
 	}
 	main > section {
-		margin-top: 40px;
+		margin-top: 24px;
+	}
+	main > section:not(#start) {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	main > section > h2 {
+		margin-bottom: 0;
+	}
+	main > section > .fs-btn {
+		align-self: flex-start;
 	}
 	.fs-stack {
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
-		margin-bottom: 12px;
-	}
-	@media (min-width: 64rem) {
-		.fs-stack {
-			display: grid;
-			grid-template-columns: 1fr 1fr;
-		}
+		gap: 16px;
 	}
 </style>

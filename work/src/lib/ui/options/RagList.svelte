@@ -33,8 +33,7 @@
 	}
 </script>
 
-<section data-testid="rag-list">
-	<h2>{t('rag.section')}</h2>
+<div class="fs-rag-stack" data-testid="rag-list">
 	{#if list.length === 0}<p class="fs-muted">{t('rag.empty')}</p>{/if}
 	{#each list as entry, index (entry.id)}
 		<article class="fs-card" data-testid="rag-card">
@@ -64,7 +63,9 @@
 					<input class="fs-input" id={'rag-topk-' + index} type="number" min="1" max="50" bind:value={entry.top_k} />
 				</div>
 			</div>
-			<button class="fs-btn fs-btn-ghost" type="button" onclick={() => void remove(index)}>{t('common.delete')}</button>
+			<div class="fs-inline-actions" style="margin-bottom:0">
+				<button class="fs-btn fs-btn-ghost" type="button" onclick={() => void remove(index)}>{t('common.delete')}</button>
+			</div>
 		</article>
 	{/each}
 	<div class="fs-inline-actions">
@@ -73,9 +74,10 @@
 	</div>
 	{#if error}<p class="fs-error" role="alert" data-testid="rag-error">{t(error)}</p>{/if}
 	{#if message}<p class="fs-muted" role="status">{message}</p>{/if}
-</section>
+</div>
 
 <style>
-	.fs-field { margin-bottom: 8px; }
-	.fs-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 8px; }
+	.fs-rag-stack { display: flex; flex-direction: column; gap: 16px; }
+	.fs-field { margin-bottom: 12px; }
+	.fs-inline-actions { align-items: flex-end; }
 </style>

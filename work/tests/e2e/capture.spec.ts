@@ -252,19 +252,39 @@ test('a new run during an active run needs confirmation, restart keeps the parti
 			.toBe('STREAMING')
 		const firstRunId = (await draftOf(worker, tabId))?.result?.runId
 
-		await popup.click('[data-testid="popup-check-btn"]')
-		await expect(popup.locator('[data-testid="run-conflict-dialog"]')).toBeVisible()
-		await popup.click('[data-testid="run-conflict-cancel"]')
-		await expect(popup.locator('[data-testid="run-conflict-dialog"]')).toHaveCount(0)
+		// While the run is active here, Check/Reset/Pick Image are replaced by Cancel and inputs are disabled.
+		await expect(popup.locator('[data-testid="popup-cancel-btn"]')).toBeVisible()
+		await expect(popup.locator('[data-testid="popup-check-btn"]')).toHaveCount(0)
+		await expect(popup.locator('[data-testid="popup-reset-btn"]')).toHaveCount(0)
+		await expect(popup.locator('[data-testid="popup-imagepick-btn"]')).toHaveCount(0)
+		await expect(popup.locator('[data-testid="popup-input"]')).toBeDisabled()
+		await expect(popup.locator('[data-testid="popup-thinking-toggle"]')).toBeDisabled()
+
+		// Starting a check from another tab's popup still triggers the run conflict dialog.
+		const pageB = await context.newPage()
+		await pageB.goto(provider.baseUrl + '/test-page?conflict=1')
+		const tabB = await h.getTabId(worker, provider.baseUrl + '/test-page?conflict=1')
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId: tabB,
+			patch: { input: { kind: 'text', text: 'Aussage in Tab B', source: 'typed', edited: true } },
+		})
+		const popupB = await h.openPopup(context, extensionId, tabB)
+		await popupB.click('[data-testid="popup-check-btn"]')
+		await expect(popupB.locator('[data-testid="run-conflict-dialog"]')).toBeVisible()
+		await popupB.click('[data-testid="run-conflict-cancel"]')
+		await expect(popupB.locator('[data-testid="run-conflict-dialog"]')).toHaveCount(0)
 		expect((await draftOf(worker, tabId))?.result?.state).toBe('STREAMING')
 
-		await popup.click('[data-testid="popup-check-btn"]')
-		await popup.click('[data-testid="run-conflict-restart"]')
+		await popupB.click('[data-testid="popup-check-btn"]')
+		await popupB.click('[data-testid="run-conflict-restart"]')
 		await expect
-			.poll(async () => (await draftOf(worker, tabId))?.result?.runId ?? null)
-			.not.toBe(firstRunId)
+			.poll(async () => (await draftOf(worker, tabB))?.result?.runId ?? null)
+			.not.toBeNull()
+		const secondRunId = (await draftOf(worker, tabB))?.result?.runId
+		expect(secondRunId).not.toBe(firstRunId)
 		await expect
-			.poll(async () => (await draftOf(worker, tabId))?.result?.state ?? null)
+			.poll(async () => (await draftOf(worker, tabB))?.result?.state ?? null)
 			.toBe('FINISHED')
 
 		await popup.click('[data-testid="popup-check-btn"]')

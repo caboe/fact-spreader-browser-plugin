@@ -176,7 +176,7 @@
 	}
 
 	async function setActiveInput(mode: ActiveInput): Promise<void> {
-		if (tabId === null) return
+		if (tabId === null || isActiveHere) return
 		if (saveTimer) await flushText()
 		await chrome.runtime.sendMessage({
 			type: 'updateDraft',
@@ -225,7 +225,7 @@
 	}
 
 	async function setThinking(enabled: boolean): Promise<void> {
-		if (tabId === null) return
+		if (tabId === null || isActiveHere) return
 		const response = await chrome.runtime.sendMessage({
 			type: 'updateDraft',
 			tabId,
@@ -523,6 +523,7 @@
 					type="button"
 					class={activeMode === 'selection' ? 'fs-switch-label active' : 'fs-switch-label'}
 					aria-pressed={activeMode === 'selection'}
+					disabled={isActiveHere}
 					data-testid="popup-mode-page"
 					onclick={() => void setActiveInput('selection')}>{t('popup.modePage')}</button
 				>
@@ -532,6 +533,7 @@
 					aria-checked={activeMode === 'manual'}
 					aria-label={t('popup.modePage') + ' / ' + t('popup.modeManual')}
 					class={activeMode === 'manual' ? 'fs-switch-track on' : 'fs-switch-track'}
+					disabled={isActiveHere}
 					data-testid="popup-mode-toggle"
 					onclick={() => void setActiveInput(activeMode === 'selection' ? 'manual' : 'selection')}
 				>
@@ -541,6 +543,7 @@
 					type="button"
 					class={activeMode === 'manual' ? 'fs-switch-label active' : 'fs-switch-label'}
 					aria-pressed={activeMode === 'manual'}
+					disabled={isActiveHere}
 					data-testid="popup-mode-manual"
 					onclick={() => void setActiveInput('manual')}>{t('popup.modeManual')}</button
 				>
@@ -583,37 +586,40 @@
 				label={hasImages ? t('popup.manualInputLabel') : t('popup.inputLabel')}
 				testid="popup-input"
 				bind:value={text}
+				disabled={isActiveHere}
 				oninput={onInput}
 				placeholder={t('popup.placeholder')}
 				hint={hasImages ? t('popup.sendManualOnly') : ''}
 			/>
 		{/if}
 
-		<label class="fs-thinking-toggle">
+		<label class={isActiveHere ? 'fs-thinking-toggle disabled' : 'fs-thinking-toggle'}>
 			<input
 				type="checkbox"
 				data-testid="popup-thinking-toggle"
 				checked={thinking}
+				disabled={isActiveHere}
 				onchange={(event) => void setThinking(event.currentTarget.checked)}
 			/>
 			<span>{t('popup.thinking')}</span>
 		</label>
 
 		<div class="fs-popup-actions">
-			<Button testid="popup-check-btn" onclick={() => void requestStart()}
-				>{t('popup.check')}</Button
-			>
 			{#if isActiveHere}
 				<Button variant="secondary" testid="popup-cancel-btn" onclick={() => void cancel()}
 					>{t('common.cancel')}</Button
 				>
+			{:else}
+				<Button testid="popup-check-btn" onclick={() => void requestStart()}
+					>{t('popup.check')}</Button
+				>
+				<Button variant="ghost" testid="popup-reset-btn" onclick={() => void reset()}
+					>{t('common.reset')}</Button
+				>
+				<Button variant="ghost" testid="popup-imagepick-btn" onclick={() => void pickImage()}
+					>{t('popup.pickImage')}</Button
+				>
 			{/if}
-			<Button variant="ghost" testid="popup-reset-btn" onclick={() => void reset()}
-				>{t('common.reset')}</Button
-			>
-			<Button variant="ghost" testid="popup-imagepick-btn" onclick={() => void pickImage()}
-				>{t('popup.pickImage')}</Button
-			>
 		</div>
 
 		{#if result}
@@ -685,6 +691,15 @@
 		gap: 8px;
 		font-size: 14px;
 		cursor: pointer;
+	}
+	.fs-thinking-toggle.disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+	.fs-switch-label:disabled,
+	.fs-switch-track:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
 	}
 	.fs-page-selection {
 		display: flex;

@@ -127,6 +127,10 @@ const dict: Record<string, string> = {
 	'popup.imageSkipped': 'Este modelo não consegue processar imagens – apenas o texto será enviado.',
 	'selection.imagesCount': '+ {count} imagem(ns) selecionada(s) na página',
 	'popup.placeholder': 'Escreva uma afirmação ou selecione texto na página …',
+	'popup.contextLabel': 'Optional Context',
+	'popup.contextEmpty': 'empty',
+	'popup.contextPlaceholder':
+		'Fornecer contexto adicional para ajudar na verificação de fatos (ex. período de tempo, localização, alegações específicas para focar)...',
 	'popup.check': 'Verificar',
 	'popup.thinking': 'Thinking (raciocínio estendido)',
 	'popup.thinkingHistory': 'Detalhes do thinking',

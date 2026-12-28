@@ -307,3 +307,46 @@ test('thinking details open while reasoning streams and collapse when answer arr
 		await provider.stop()
 	}
 })
+
+test('optional context is collapsed by default and shows word count or empty', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+
+		const details = popup.locator('[data-testid="popup-context-details"]')
+		await expect(details).toHaveJSProperty('open', false)
+		await expect(details.locator('summary')).toContainText('Optional Context')
+		await expect(popup.locator('[data-testid="popup-context-count"]')).toHaveText('empty')
+		await expect(popup.locator('[data-testid="popup-context"]')).toBeHidden()
+
+		await details.locator('summary').click()
+		await expect(details).toHaveJSProperty('open', true)
+		await popup.locator('[data-testid="popup-context"]').fill('Berlin im Jahr 2024')
+		await expect(popup.locator('[data-testid="popup-context-count"]')).toHaveText('4 words')
+
+		await expect
+			.poll(async () =>
+				worker.evaluate(async (id: number) => {
+					const raw = await chrome.storage.session.get('fs:drafts')
+					return (raw['fs:drafts'] ?? {})[String(id)]?.context ?? null
+				}, tabId),
+			)
+			.toEqual({ enabled: true, text: 'Berlin im Jahr 2024' })
+
+		await popup.close()
+		const reopened = await h.openPopup(context, extensionId, tabId)
+		await expect(reopened.locator('[data-testid="popup-context-details"]')).toHaveJSProperty(
+			'open',
+			false,
+		)
+		await expect(reopened.locator('[data-testid="popup-context-count"]')).toHaveText('4 words')
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})

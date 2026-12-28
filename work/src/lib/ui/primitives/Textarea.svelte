@@ -9,6 +9,7 @@
 		testid,
 		rows = 4,
 		oninput,
+		ariaLabel,
 	}: {
 		label?: string
 		value?: string
@@ -19,6 +20,7 @@
 		testid?: string
 		rows?: number
 		oninput?: (event: Event) => void
+		ariaLabel?: string
 	} = $props()
 
 	let generatedId = $state('fs-textarea-' + Math.random().toString(36).slice(2, 9))
@@ -36,6 +38,7 @@
 		{disabled}
 		{rows}
 		data-testid={testid}
+		aria-label={ariaLabel}
 		bind:value
 		{oninput}
 		aria-describedby={hint ? inputId + '-hint' : undefined}

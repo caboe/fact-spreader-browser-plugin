@@ -127,6 +127,10 @@ const dict: Record<string, string> = {
 		'Dieses Modell kann keine Bilder verarbeiten – es wird nur der Text gesendet.',
 	'selection.imagesCount': '+ {count} Bild(er) auf der Seite markiert',
 	'popup.placeholder': 'Aussage eingeben oder auf der Seite markieren …',
+	'popup.contextLabel': 'Optional Context',
+	'popup.contextEmpty': 'empty',
+	'popup.contextPlaceholder':
+		'Zusätzlichen Kontext zur Unterstützung der Faktenprüfung bereitstellen (z.B. Zeitraum, Ort, spezifische Behauptungen, auf die sich konzentriert werden soll)...',
 	'popup.check': 'Prüfen',
 	'popup.thinking': 'Thinking (erweitertes Nachdenken)',
 	'popup.thinkingHistory': 'Thinking-Verlauf',

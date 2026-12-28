@@ -14,6 +14,10 @@
 	let tabId = $state<number | null>(null)
 	let text = $state('')
 	let syncedText = $state('')
+	let contextText = $state('')
+	let syncedContext = $state('')
+	let contextOpen = $state(false)
+	let contextSaveTimer: ReturnType<typeof setTimeout> | null = null
 	let notice = $state('')
 	let noticeInfo = $state(false)
 	let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -70,6 +74,11 @@
 			if (draftText !== syncedText && !saveTimer) {
 				text = draftText
 				syncedText = draftText
+			}
+			const draftContext = snapshot.draft?.context.text ?? ''
+			if (draftContext !== syncedContext && !contextSaveTimer) {
+				contextText = draftContext
+				syncedContext = draftContext
 			}
 			await afterSnapshot(snapshot)
 		} else {
@@ -175,6 +184,29 @@
 		}, 250)
 	}
 
+	async function flushContext(): Promise<void> {
+		if (contextSaveTimer) {
+			clearTimeout(contextSaveTimer)
+			contextSaveTimer = null
+		}
+		if (tabId === null) return
+		syncedContext = contextText
+		await chrome.runtime.sendMessage({
+			type: 'updateDraft',
+			tabId,
+			patch: { context: { text: contextText, enabled: contextText.trim().length > 0 } },
+		})
+	}
+
+	function onContextInput(): void {
+		if (tabId === null) return
+		if (contextSaveTimer) clearTimeout(contextSaveTimer)
+		contextSaveTimer = setTimeout(() => {
+			contextSaveTimer = null
+			void flushContext()
+		}, 250)
+	}
+
 	async function setActiveInput(mode: ActiveInput): Promise<void> {
 		if (tabId === null || isActiveHere) return
 		if (saveTimer) await flushText()
@@ -208,6 +240,7 @@
 		if (tabId === null) return
 		notice = ''
 		if (saveTimer || text !== syncedText) await flushText()
+		if (contextSaveTimer || contextText !== syncedContext) await flushContext()
 		const response = await chrome.runtime.sendMessage({ type: 'startRun', tabId })
 		if (!response?.ok) {
 			if (response?.code === 'RUN_ACTIVE') showRunConflict = true
@@ -260,11 +293,17 @@
 			clearTimeout(saveTimer)
 			saveTimer = null
 		}
+		if (contextSaveTimer) {
+			clearTimeout(contextSaveTimer)
+			contextSaveTimer = null
+		}
 		const response = await chrome.runtime.sendMessage({ type: 'resetDraft', tabId })
 		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')
 		await refresh()
 		text = ''
 		syncedText = ''
+		contextText = ''
+		syncedContext = ''
 	}
 
 	let copied = $state(false)
@@ -377,6 +416,7 @@
 	})
 	const showSelectionOffer = $derived(Boolean(selection && !slotEmpty && !selectionApplied))
 	const thinking = $derived(snapshot?.draft?.thinking === true)
+	const contextWordCount = $derived(contextText.trim() ? contextText.trim().split(/\s+/).length : 0)
 	const settingsWordCount = $derived(
 		Math.min(200, Math.max(10, Math.round(snapshot?.settings.defaults.wordCount ?? 50))),
 	)
@@ -618,6 +658,28 @@
 			/>
 		{/if}
 
+		<details class="fs-context-details" bind:open={contextOpen} data-testid="popup-context-details">
+			<summary class="fs-context-summary">
+				<span class="fs-context-summary-label">{t('popup.contextLabel')}</span>
+				<span class="fs-muted" data-testid="popup-context-count"
+					>{contextWordCount === 0
+						? t('popup.contextEmpty')
+						: t('popup.wordsCount', { count: contextWordCount })}</span
+				>
+			</summary>
+			<div class="fs-context-body">
+				<Textarea
+					ariaLabel={t('popup.contextLabel')}
+					testid="popup-context"
+					bind:value={contextText}
+					disabled={isActiveHere}
+					oninput={onContextInput}
+					placeholder={t('popup.contextPlaceholder')}
+					rows={2}
+				/>
+			</div>
+		</details>
+
 		<label class={isActiveHere ? 'fs-thinking-toggle disabled' : 'fs-thinking-toggle'}>
 			<input
 				type="checkbox"
@@ -745,6 +807,30 @@
 	.fs-thinking-toggle.disabled {
 		opacity: 0.55;
 		cursor: not-allowed;
+	}
+	.fs-context-summary {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 14px;
+		cursor: pointer;
+		list-style: none;
+	}
+	.fs-context-summary::-webkit-details-marker {
+		display: none;
+	}
+	.fs-context-summary::before {
+		content: '▸';
+		color: var(--text-secondary);
+	}
+	.fs-context-details[open] .fs-context-summary::before {
+		content: '▾';
+	}
+	.fs-context-summary-label {
+		flex: 1;
+	}
+	.fs-context-body {
+		margin-top: 6px;
 	}
 	.fs-wordcount {
 		display: flex;

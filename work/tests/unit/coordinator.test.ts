@@ -227,6 +227,33 @@ describe('run coordinator', () => {
 		expect(session.getDraft(1)).toBeNull()
 	})
 
+	it('includes enabled draft context in the system prompt and omits disabled context', async () => {
+		const bodies: Record<string, unknown>[] = []
+		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			bodies.push(JSON.parse(String(init?.body)))
+			return sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const { coord, session } = await setup(fetchImpl)
+
+		await coord.updateDraft(1, { context: { enabled: true, text: 'Jahr 2024, Ort Berlin' } })
+		expect(session.getDraft(1)?.context).toEqual({ enabled: true, text: 'Jahr 2024, Ort Berlin' })
+		await coord.startRun(1)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		const firstSystem = (bodies[0].messages as { role: string; content: string }[]).find(
+			(m) => m.role === 'system',
+		)
+		expect(firstSystem?.content).toContain('--ADDITIONAL CONTEXT--')
+		expect(firstSystem?.content).toContain('Jahr 2024, Ort Berlin')
+
+		await coord.updateDraft(1, { context: { enabled: false } })
+		await coord.startRun(1)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED' && bodies.length === 2)
+		const secondSystem = (bodies[1].messages as { role: string; content: string }[]).find(
+			(m) => m.role === 'system',
+		)
+		expect(secondSystem?.content).not.toContain('--ADDITIONAL CONTEXT--')
+	})
+
 	it('refuses unsupported media and missing media', async () => {
 		const fetchImpl = vi.fn() as unknown as typeof fetch
 		const { coord, session } = await setup(fetchImpl)

@@ -1,0 +1,66 @@
+[
+	{
+		"id": "01-hook",
+		"scene": 1,
+		"audioStart": 0.35,
+		"tailPad": 0.7,
+		"minSceneDur": 6.9,
+		"text": "Another wild claim in your feed. Scroll past, or check it right there? Meet Fact Spreader."
+	},
+	{
+		"id": "02-context-menu",
+		"scene": 2,
+		"audioStart": 0.35,
+		"tailPad": 0.9,
+		"minSceneDur": 5.4,
+		"text": "Right-click on the post and choose Select content."
+	},
+	{
+		"id": "03-region-pick",
+		"scene": 3,
+		"audioStart": 0.2,
+		"tailPad": 0.7,
+		"minSceneDur": 6.6,
+		"text": "Drag over the part you want to check. Fact Spreader captures the exact text."
+	},
+	{
+		"id": "04-popup-check",
+		"scene": 4,
+		"audioStart": 0.3,
+		"tailPad": 0.7,
+		"minSceneDur": 7.4,
+		"text": "The popup opens with your selection already loaded. Hit Check to run it on your configured model."
+	},
+	{
+		"id": "05-result",
+		"scene": 5,
+		"audioStart": 0.25,
+		"tailPad": 1.6,
+		"minSceneDur": 12.0,
+		"text": "In seconds, you get a clear verdict and the facts behind it: Viking marketing, an ice sheet hundreds of thousands of years old, and human-driven warming today."
+	},
+	{
+		"id": "06-copy-and-reply",
+		"scene": 6,
+		"audioStart": 0.3,
+		"tailPad": 0.8,
+		"minSceneDur": 6.6,
+		"text": "Copy the result and drop it straight into a reply."
+	},
+	{
+		"id": "07-payoff",
+		"scene": 7,
+		"audioStart": 0.2,
+		"tailPad": 1.0,
+		"minSceneDur": 5.0,
+		"text": "Now anyone reading the claim sees the facts."
+	},
+	{
+		"id": "08-cta",
+		"scene": 8,
+		"audioStart": 0.5,
+		"tailPad": 2.0,
+		"minSceneDur": 8.8,
+		"text": "Fact Spreader. Check the claim, spread the facts. Available for Chrome and Firefox, links in the description."
+	}
+]

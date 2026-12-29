@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+/*__FONT_CSS__*/
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #f4f5f7; }
+body { font-family: 'Noto Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
+#viewport { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+#cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+#pageImg { display: block; width: 1920px; height: 1080px; }
+#dimmer { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.28); opacity: 0; pointer-events: none; }
+
+#popupCard {
+  position: absolute; background: #ffffff; overflow: hidden;
+  border-radius: 14px;
+  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.22), 0 4px 14px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  transform-origin: 50% 0%;
+}
+#popupImg { display: block; }
+#popupRing {
+  position: absolute; pointer-events: none;
+  border-radius: 10px;
+  border: 3px solid rgba(78, 111, 190, 0.95);
+  box-shadow: 0 0 0 6px rgba(78, 111, 190, 0.16), 0 0 24px rgba(78, 111, 190, 0.28);
+  opacity: 0;
+}
+
+#menu {
+  position: absolute; width: 280px;
+  background: rgba(255, 255, 255, 0.99);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.20), 0 2px 6px rgba(0, 0, 0, 0.10);
+  padding: 5px 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px; line-height: 30px; color: #202124;
+  transform-origin: 0 0; opacity: 0; pointer-events: none;
+}
+.mi { height: 30px; padding: 0 14px; display: flex; align-items: center; white-space: nowrap; }
+.mi .ico { width: 24px; color: #5f6368; display: inline-block; text-align: center; margin-right: 8px; font-size: 15px; }
+.mi .lbl { flex: 1; }
+.mi.disabled { color: #9aa0a6; }
+.mi.disabled .ico { color: #b8babe; }
+.mi.hover { background: #e8f0fe; color: #174ea6; }
+.mi.hover .ico { color: #174ea6; }
+.msep { height: 1px; background: rgba(0, 0, 0, 0.12); margin: 4px 0; }
+
+#callout {
+  position: absolute; padding: 18px 30px;
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 18px;
+  box-shadow: 0 14px 40px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(23, 63, 138, 0.10);
+  color: #14263e; font-size: 34px; font-weight: 700; line-height: 1.25;
+  opacity: 0; pointer-events: none; white-space: pre-line;
+}
+#callout .sub { display: block; font-size: 21px; font-weight: 500; color: #475569; margin-top: 6px; }
+
+#subtitle {
+  position: absolute; left: 0; right: 0; bottom: 62px;
+  display: flex; justify-content: center; pointer-events: none;
+}
+#subtitleInner {
+  max-width: 1480px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #ffffff;
+  font-size: 37px; font-weight: 700; line-height: 1.26;
+  letter-spacing: 0.1px;
+  padding: 12px 30px 14px;
+  border-radius: 14px;
+  text-align: center;
+  white-space: pre-line;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
+}
+
+#cursor { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 50; }
+#cursorSvg { position: absolute; left: -2px; top: -2px; filter: drop-shadow(0 3px 5px rgba(0,0,0,0.35)); }
+#ripples { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 49; }
+.ripple {
+  position: absolute; border-radius: 9999px;
+  border: 3px solid rgba(37, 99, 235, 0.85);
+  background: rgba(59, 130, 246, 0.16);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+#endcard {
+  position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(255,255,255,0.95) 0, rgba(255,255,255,0) 42%),
+    radial-gradient(circle at 94% 92%, rgba(23,63,138,0.10) 0, rgba(23,63,138,0) 45%),
+    linear-gradient(135deg, #f6f9ff 0%, #edf3fd 60%, #e7effc 100%);
+  display: flex; flex-direction: column; align-items: center;
+  color: #14263e;
+}
+.brand-row { display: flex; align-items: center; gap: 28px; margin-top: 150px; }
+.brand-row img { width: 112px; height: 112px; }
+.brand-title { font-family: 'DejaVu Serif', serif; font-weight: 700; font-size: 86px; letter-spacing: -0.5px; color: #14263e; }
+.tagline { font-size: 38px; font-weight: 500; color: #3a4a63; margin-top: 22px; letter-spacing: 0.2px; }
+.cards { display: flex; gap: 32px; margin-top: 96px; }
+.lcard {
+  width: 508px; height: 176px; background: #ffffff; border-radius: 24px;
+  border: 1px solid rgba(23, 63, 138, 0.12);
+  box-shadow: 0 18px 44px rgba(20, 38, 62, 0.09);
+  padding: 30px 32px; display: flex; align-items: center; gap: 26px;
+}
+.lcard .icon { width: 68px; height: 68px; flex-shrink: 0; }
+.lcard .name { font-size: 31px; font-weight: 700; color: #14263e; }
+.lcard .url { font-size: 23px; font-weight: 500; color: #52627a; margin-top: 8px; }
+.desc-pill {
+  margin-top: 68px; padding: 16px 38px; border-radius: 999px;
+  background: rgba(255,255,255,0.85); border: 1px solid rgba(23,63,138,0.14);
+  font-size: 27px; font-weight: 600; color: #334155;
+}
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="cam"><img id="pageImg" alt="" /></div>
+  <div id="dimmer"></div>
+
+  <div id="popupCard"><img id="popupImg" alt="" /></div>
+  <div id="popupRing"></div>
+
+  <div id="menu">
+    <div class="mi disabled" data-mi="0"><span class="ico">←</span><span class="lbl">Back</span></div>
+    <div class="mi disabled" data-mi="1"><span class="ico">→</span><span class="lbl">Forward</span></div>
+    <div class="mi" data-mi="2"><span class="ico">↻</span><span class="lbl">Reload</span></div>
+    <div class="msep"></div>
+    <div class="mi" data-mi="3"><span class="ico">🎯</span><span class="lbl">Select content</span></div>
+    <div class="mi" data-mi="4"><span class="ico">📌</span><span class="lbl">Select context</span></div>
+    <div class="msep"></div>
+    <div class="mi" data-mi="5"><span class="ico">🔍</span><span class="lbl">Search Google</span></div>
+    <div class="msep"></div>
+    <div class="mi" data-mi="6"><span class="ico">🖨</span><span class="lbl">Print…</span></div>
+  </div>
+
+  <div id="callout"></div>
+  <div id="subtitle"><div id="subtitleInner"></div></div>
+
+  <div id="ripples"></div>
+  <div id="cursor">
+    <svg id="cursorSvg" width="34" height="48" viewBox="0 0 34 48">
+      <path id="arrowPath" d="M3 2 L3 36 L11 28 L17.5 42 L23 39.5 L16.5 25.5 L28 25.5 Z" fill="#111827" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>
+      <g id="crossGroup" style="display:none">
+        <circle cx="16" cy="16" r="12" fill="rgba(255,255,255,0.85)" stroke="#4e6fbe" stroke-width="2.5"/>
+        <line x1="16" y1="0" x2="16" y2="32" stroke="#4e6fbe" stroke-width="3"/>
+        <line x1="0" y1="16" x2="32" y2="16" stroke="#4e6fbe" stroke-width="3"/>
+      </g>
+    </svg>
+  </div>
+
+  <div id="endcard">
+    <div class="brand-row" id="ecBrand">
+      <img src="__LOGO_DATA_URI__" alt="Fact Spreader logo" />
+      <div class="brand-title">Fact Spreader</div>
+    </div>
+    <div class="tagline" id="ecTag">Check the claim. Spread the facts.</div>
+    <div class="cards">
+      <div class="lcard" id="ecCard0">
+        <svg class="icon" viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="23" fill="#ffffff"/>
+          <path d="M24 24 L24 2 A22 22 0 0 1 43.05 35 Z" fill="#ea4335"/>
+          <path d="M24 24 L43.05 35 A22 22 0 0 1 4.95 35 Z" fill="#34a853"/>
+          <path d="M24 24 L4.95 35 A22 22 0 0 1 24 2 Z" fill="#fbbc05"/>
+          <circle cx="24" cy="24" r="10.5" fill="#ffffff"/>
+          <circle cx="24" cy="24" r="8.6" fill="#4285f4"/>
+        </svg>
+        <div><div class="name">Chrome Web Store</div><div class="url">chromewebstore.google.com</div></div>
+      </div>
+      <div class="lcard" id="ecCard1">
+        <svg class="icon" viewBox="0 0 48 48">
+          <defs><radialGradient id="fxg" cx="30%" cy="25%" r="80%"><stop offset="0%" stop-color="#ffbd4f"/><stop offset="50%" stop-color="#ff7139"/><stop offset="100%" stop-color="#9b2c8c"/></radialGradient></defs>
+          <circle cx="24" cy="24" r="23" fill="url(#fxg)"/>
+          <circle cx="26" cy="26" r="13" fill="#f6f9ff" opacity="0.92"/>
+          <circle cx="24" cy="24" r="9" fill="url(#fxg)"/>
+        </svg>
+        <div><div class="name">Firefox Add-ons</div><div class="url">addons.mozilla.org</div></div>
+      </div>
+      <div class="lcard" id="ecCard2">
+        <svg class="icon" viewBox="0 0 16 16">
+          <path fill="#14263e" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+        </svg>
+        <div><div class="name">GitHub</div><div class="url">github.com/caboe/browser-fact</div></div>
+      </div>
+    </div>
+    <div class="desc-pill" id="ecPill">All links in the YouTube description</div>
+  </div>
+</div>
+<script>
+const el = (id) => document.getElementById(id)
+let lastFeedSeq = -1
+let lastPopupSeq = -1
+
+window.__setFeedImage = async (url, seq) => {
+  if (seq === lastFeedSeq) return
+  const img = el('pageImg')
+  img.src = url
+  await img.decode()
+  lastFeedSeq = seq
+}
+
+window.__setPopupImage = async (url, seq) => {
+  if (seq === lastPopupSeq) return
+  const img = el('popupImg')
+  img.src = url
+  await img.decode()
+  lastPopupSeq = seq
+}
+
+window.__menuItemCenter = (idx) => {
+  const m = el('menu')
+  const item = m.querySelector(`[data-mi="${idx}"]`)
+  const mx = m.offsetLeft, my = m.offsetTop
+  return { x: mx + 120, y: my + item.offsetTop + item.offsetHeight / 2 }
+}
+
+function easeOut(x) { return 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3) }
+
+window.__renderFrame = (s) => {
+  const cam = el('cam')
+  cam.style.transform = `translate(${s.cam.tx}px, ${s.cam.ty}px) scale(${s.cam.z})`
+
+  // Context menu
+  const m = el('menu')
+  if (s.menu.visible) {
+    m.style.display = 'block'
+    m.style.left = s.menu.x + 'px'
+    m.style.top = s.menu.y + 'px'
+    m.style.opacity = String(s.menu.opacity)
+    m.style.transform = `scale(${s.menu.scale})`
+    m.querySelectorAll('.mi').forEach((node, i) => {
+      node.classList.toggle('hover', s.menu.hoverIndex === i && !node.classList.contains('disabled'))
+    })
+  } else {
+    m.style.display = 'none'
+  }
+
+  // Popup card
+  const pc = el('popupCard')
+  if (s.popup.visible) {
+    pc.style.display = 'block'
+    pc.style.left = s.popup.x + 'px'
+    pc.style.top = s.popup.y + 'px'
+    pc.style.width = s.popup.width + 'px'
+    pc.style.height = s.popup.height + 'px'
+    pc.style.opacity = String(s.popup.opacity)
+    pc.style.transform = `translate(${s.popup.tx || 0}px, ${s.popup.ty || 0}px) scale(${s.popup.scale || 1})`
+    const img = el('popupImg')
+    img.style.width = s.popup.width + 'px'
+    img.style.height = s.popup.imgHeight + 'px'
+  } else {
+    pc.style.display = 'none'
+  }
+
+  const ring = el('popupRing')
+  if (s.ring && s.ring.opacity > 0.005) {
+    ring.style.left = s.ring.x + 'px'
+    ring.style.top = s.ring.y + 'px'
+    ring.style.width = s.ring.w + 'px'
+    ring.style.height = s.ring.h + 'px'
+    ring.style.opacity = String(s.ring.opacity)
+  } else {
+    ring.style.opacity = '0'
+  }
+
+  // Callout
+  const co = el('callout')
+  if (s.callout && s.callout.opacity > 0.005) {
+    co.style.left = s.callout.x + 'px'
+    co.style.top = s.callout.y + 'px'
+    co.style.opacity = String(s.callout.opacity)
+    co.style.transform = `translateY(${s.callout.ty || 0}px)`
+    co.innerHTML = s.callout.html
+  } else {
+    co.style.opacity = '0'
+  }
+
+  // Subtitle
+  const sub = el('subtitle')
+  if (s.subtitle && s.subtitle.text && s.subtitle.opacity > 0.005) {
+    sub.style.opacity = String(s.subtitle.opacity)
+    el('subtitleInner').textContent = s.subtitle.text
+  } else {
+    sub.style.opacity = '0'
+  }
+
+  // Cursor + ripples
+  const cur = el('cursor')
+  if (s.cursor.opacity > 0.005) {
+    cur.style.display = 'block'
+    cur.style.left = s.cursor.x + 'px'
+    cur.style.top = s.cursor.y + 'px'
+    cur.style.opacity = String(s.cursor.opacity)
+    const isCross = s.cursor.style === 'crosshair'
+    el('arrowPath').style.display = isCross ? 'none' : 'inline'
+    el('crossGroup').style.display = isCross ? 'inline' : 'none'
+    if (!isCross) el('cursorSvg').style.left = '-3px', el('cursorSvg').style.top = '-2px'
+    else el('cursorSvg').style.left = '-16px', el('cursorSvg').style.top = '-16px'
+    el('cursorSvg').style.transform = s.cursor.pressed ? 'scale(0.88)' : 'scale(1)'
+  } else {
+    cur.style.display = 'none'
+  }
+  const rWrap = el('ripples')
+  rWrap.innerHTML = ''
+  for (const r of s.ripples || []) {
+    const d = document.createElement('div')
+    d.className = 'ripple'
+    const rad = 8 + r.age * 64
+    d.style.left = r.x + 'px'
+    d.style.top = r.y + 'px'
+    d.style.width = (rad * 2) + 'px'
+    d.style.height = (rad * 2) + 'px'
+    d.style.opacity = String(Math.max(0, 1 - r.age / 0.5))
+    rWrap.appendChild(d)
+  }
+
+  // End card
+  const ec = el('endcard')
+  ec.style.opacity = String(s.endcard ? s.endcard.opacity : 0)
+  ec.style.display = s.endcard && s.endcard.opacity > 0.001 ? 'flex' : 'none'
+  if (s.endcard && s.endcard.opacity > 0) {
+    const p = s.endcard.localT
+    const brandP = easeOut((p - 0.05) / 0.55)
+    el('ecBrand').style.opacity = String(brandP)
+    el('ecBrand').style.transform = `translateY(${(1 - brandP) * 18}px)`
+    const tagP = easeOut((p - 0.25) / 0.6)
+    el('ecTag').style.opacity = String(tagP)
+    for (let i = 0; i < 3; i++) {
+      const cp = easeOut((p - 0.55 - i * 0.18) / 0.65)
+      const c = el('ecCard' + i)
+      c.style.opacity = String(cp)
+      c.style.transform = `translateY(${(1 - cp) * 28}px)`
+    }
+    const pp = easeOut((p - 1.25) / 0.7)
+    el('ecPill').style.opacity = String(pp)
+  }
+}
+</script>
+</body>
+</html>

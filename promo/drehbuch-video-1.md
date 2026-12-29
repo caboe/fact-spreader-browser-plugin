@@ -46,8 +46,9 @@ Begründung dieses Textes:
 - **Bild / Ablauf:**
   - Einblenden des Mauszeigers (immer als eigens gerenderter, weicher Custom-Cursor mit Verzögerung/Glättung, da Playwright-Aufnahmen keinen OS-Cursor liefern).
   - Cursor fährt in geschmeidiger Kurve auf die Mitte von `[data-testid="target-claim"]`.
-  - Auslösen von `contextmenu` → **kontrolliertes Kontextmenü-Overlay** öffnet sich an der Cursorposition (Nachbau des Chrome-Kontextmenüs im hellen Systemstil: abgerundete Ecken, weicher Schatten, ca. 280 px breit). Sichtbare Einträge u. a. `Back` / `Forward` / `Reload` (abgegraut), Trenner, dann **exakt** `🎯 Select content` und darunter `📌 Select context` (letzterer wird nur nicht angeklickt), weiter unten weitere Standard-Einträge.
-  - Hover auf `🎯 Select content` (hellblaue Markierung), kurzer Klick, Menü schließt sich.
+  - Auslösen von `contextmenu` → **kontrolliertes Kontextmenü-Overlay** öffnet sich an der Cursorposition (Nachbau des Chrome-Kontextmenüs im hellen Systemstil). Wie im echten Chrome erscheinen die Extension-Aktionen in einer **Unterebene**: Der Oberpunkt **`Fact Spreader Browser Plugin`** trägt das Extension-Icon und rechts einen Pfeil (`›`).
+  - Cursor fährt auf **`Fact Spreader Browser Plugin`** (bleibt hellblau markiert) → **Untermenü öffnet sich rechts** mit `🎯 Select content` und `📌 Select context`.
+  - Cursor fährt ins Untermenü auf **`🎯 Select content`**, kurzer Klick, Hauptmenü und Untermenü schließen sich gemeinsam. (Auf Deutsch lauten die Einträge „Inhalt auswählen“ / „Kontext auswählen“; das Video zeigt die englische UI.)
 - **Kamera / Sound:** Sanfter Zoom auf die Region des Zielposts (ca. Faktor 1.15), damit das Kontextmenü klar lesbar ist. Leises, dezentes Klick-Sound-Design (optional, sehr leise).
 - **Voiceover `02-context-menu.mp3`:**
   > Right-click on the post and choose Select content.
@@ -121,7 +122,7 @@ Begründung dieses Textes:
     | --- | --- | --- |
     | Chrome Web Store | `chromewebstore.google.com` | `https://chromewebstore.google.com/detail/fact-spreader/jikiecjhdofccpaejidggiiiejogemni` |
     | Firefox Add-ons | `addons.mozilla.org` | `https://addons.mozilla.org/firefox/addon/fact-spreader/` (siehe Hinweis unten) |
-    | GitHub | `github.com/caboe/browser-fact` | `https://github.com/caboe/browser-fact` |
+    | GitHub | `github.com/caboe/fact-spreader-browser-plugin` | `https://github.com/caboe/fact-spreader-browser-plugin` |
 
   - Unten dezent: **„All links in the YouTube description“**
   - Musik schwingt in den letzten 2 Sekunden aus, letzte 0,5 s halten auf dem Standbild.
@@ -168,7 +169,7 @@ Saw a questionable claim on social media? With Fact Spreader you can select any 
 Links:
 • Chrome Web Store: https://chromewebstore.google.com/detail/fact-spreader/jikiecjhdofccpaejidggiiiejogemni
 • Firefox Add-ons: https://addons.mozilla.org/firefox/addon/fact-spreader/
-• GitHub (open source): https://github.com/caboe/browser-fact
+• GitHub (open source): https://github.com/caboe/fact-spreader-browser-plugin
 
 Fact Spreader works with your own LLM endpoint (OpenAI-compatible, Anthropic, Gemini, Ollama, LM Studio and more). Setup and configuration are shown in our second video.
 ```

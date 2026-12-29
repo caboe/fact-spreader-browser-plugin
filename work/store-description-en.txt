@@ -47,4 +47,4 @@ Important: Fact Spreader itself does not fact-check and does not operate its own
 - Your selected content and context are sent only to the AI endpoints you configure — never to servers operated by the extension author.
 - When using a cloud provider, that provider receives your selected data and processes it under its own privacy policy. Use a local model for maximum data control.
 
-Source code & documentation: https://github.com/caboe/fact-check-extention
+Source code & documentation: https://github.com/caboe/fact-spreader-browser-plugin

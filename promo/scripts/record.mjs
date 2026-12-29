@@ -314,6 +314,9 @@ async function main() {
 					b64(path.join(WORK, 'dist-chrome/brand/Fact-Spreader_Logo_RGB-Haken.svg'))
 				)
 			})
+			.replace('__ICON_DATA_URI__', () => {
+				return 'data:image/png;base64,' + b64(path.join(WORK, 'dist-chrome/favicon-128.png'))
+			})
 		await stagePage.setContent(html, { waitUntil: 'load' })
 
 		// Track which page is frontmost for reliable screenshots
@@ -459,11 +462,11 @@ async function main() {
 			}
 		}
 
-		// Context menu geometry
-		const pRc = p2s(camFeed, claimBox.x + 210, claimBox.y + 28)
+		// Context menu geometry (parent group + submenu like Chrome auto-grouping)
+		const pRc = p2s(camFeed, claimBox.x + 170, claimBox.y + 24)
 		const menuPos = {
-			x: Math.min(1920 - 300, pRc.x - 6),
-			y: Math.min(700, pRc.y - 8),
+			x: Math.min(1920 - 620, pRc.x - 10),
+			y: Math.min(620, pRc.y - 10),
 		}
 		await stagePage.evaluate(({ x, y }) => {
 			const m = document.getElementById('menu')
@@ -471,13 +474,36 @@ async function main() {
 			m.style.left = x + 'px'
 			m.style.top = y + 'px'
 			m.style.opacity = '1'
+			const item = document.getElementById('extParentItem')
+			const sm = document.getElementById('submenu')
+			sm.style.display = 'block'
+			sm.style.left = (x + 300) + 'px'
+			sm.style.top = (y + item.offsetTop - 5) + 'px'
+			sm.style.opacity = '1'
 		}, menuPos)
-		const itemOffset = await stagePage.evaluate(() => {
+		const geo = await stagePage.evaluate(() => {
 			const m = document.getElementById('menu')
-			const item = m.querySelector('[data-mi="3"]')
-			return { top: item.offsetTop, height: item.offsetHeight }
+			const sm = document.getElementById('submenu')
+			const p = document.getElementById('extParentItem')
+			const s0 = sm.querySelector('[data-smi="0"]')
+			return {
+				menuW: m.offsetWidth,
+				parentTop: p.offsetTop,
+				parentH: p.offsetHeight,
+				subW: sm.offsetWidth,
+				subTop: s0.offsetTop,
+				subH: s0.offsetHeight,
+			}
 		})
-		const itemCenter = { x: menuPos.x + 130, y: menuPos.y + itemOffset.top + itemOffset.height / 2 }
+		const subPos = { x: menuPos.x + geo.menuW, y: menuPos.y + geo.parentTop - 5 }
+		const parentCenter = {
+			x: menuPos.x + geo.menuW * 0.45,
+			y: menuPos.y + geo.parentTop + geo.parentH / 2,
+		}
+		const subItemCenter = {
+			x: subPos.x + geo.subW * 0.46,
+			y: subPos.y + geo.subTop + geo.subH / 2,
+		}
 
 		// Cursor position (screen coords) per scene — chained continuously
 		const cursorS1End = () => p2s(camFeed, claimBox.x + 230, claimBox.y + 28)
@@ -515,20 +541,26 @@ async function main() {
 			if (t < S[3].start) {
 				const lt = t - S[2].start
 				const pStart = cursorS1End()
-				if (lt <= 0.9) {
-					return { ...lerpPt(pStart, pRc, easeInOutCubic(lt / 0.9)), style: 'arrow', pressed: lt > 0.84, opacity: 1 }
+				if (lt <= 0.85) {
+					return { ...lerpPt(pStart, pRc, easeInOutCubic(lt / 0.85)), style: 'arrow', pressed: lt >= 0.79 && lt <= 0.92, opacity: 1 }
 				}
-				if (lt < 1.55) {
+				if (lt < 1.3) {
 					return { ...pRc, style: 'arrow', pressed: false, opacity: 1 }
 				}
-				if (lt < 2.25) {
-					return { ...lerpPt(pRc, itemCenter, easeInOutCubic((lt - 1.55) / 0.7)), style: 'arrow', pressed: false, opacity: 1 }
+				if (lt < 1.95) {
+					return { ...lerpPt(pRc, parentCenter, easeInOutCubic((lt - 1.3) / 0.65)), style: 'arrow', pressed: false, opacity: 1 }
+				}
+				if (lt < 2.35) {
+					return { ...parentCenter, style: 'arrow', pressed: false, opacity: 1 }
 				}
 				if (lt < 2.85) {
-					return { ...itemCenter, style: 'arrow', pressed: lt >= 2.32 && lt <= 2.52, opacity: 1 }
+					return { ...lerpPt(parentCenter, subItemCenter, easeInOutCubic((lt - 2.35) / 0.5)), style: 'arrow', pressed: false, opacity: 1 }
+				}
+				if (lt < 3.35) {
+					return { ...subItemCenter, style: 'arrow', pressed: lt >= 2.97 && lt <= 3.14, opacity: 1 }
 				}
 				const target = p2s(camAt(t), claimStartPage.x, claimStartPage.y)
-				return { ...lerpPt(itemCenter, target, easeInOutCubic((lt - 2.85) / 1.45)), style: 'crosshair', pressed: false, opacity: 1 }
+				return { ...lerpPt(subItemCenter, target, easeInOutCubic((lt - 3.35) / 1.4)), style: 'crosshair', pressed: false, opacity: 1 }
 			}
 			if (t < S[4].start) {
 				const lt = t - S[3].start
@@ -595,16 +627,16 @@ async function main() {
 		// -------------------------------------------------------------------
 		const actions = []
 		const addAction = (t, fn, label = '') => actions.push({ t, fn, label })
-		addAction(S[2].start + 0.95, async () => {
-			ripples.push({ x: cursorAt(S[2].start + 0.95).x, y: cursorAt(S[2].start + 0.95).y, t: S[2].start + 0.95 })
+		addAction(S[2].start + 0.85, async () => {
+			ripples.push({ x: cursorAt(S[2].start + 0.85).x, y: cursorAt(S[2].start + 0.85).y, t: S[2].start + 0.85 })
 		}, 'right-click ripple')
-		addAction(S[2].start + 2.4, async () => {
-			ripples.push({ x: itemCenter.x, y: itemCenter.y, t: S[2].start + 2.4 })
+		addAction(S[2].start + 3.05, async () => {
+			ripples.push({ x: subItemCenter.x, y: subItemCenter.y, t: S[2].start + 3.05 })
 		}, 'menu click ripple')
 
 		// Context menu click -> real extension region-pick start
 		addAction(
-			S[2].start + 2.7,
+			S[2].start + 3.32,
 			async () => {
 				await feed.bringToFront()
 				frontPage = feed
@@ -883,14 +915,27 @@ async function main() {
 		// Context menu render state
 		const menuStateAt = (t) => {
 			const hidden = { visible: false, x: menuPos.x, y: menuPos.y, opacity: 0, scale: 0.97, hoverIndex: -1 }
-			if (t < S[2].start + 1.0 || t >= S[2].start + 2.68) return hidden
+			if (t < S[2].start + 0.95 || t >= S[2].start + 3.28) return hidden
 			const lt = t - S[2].start
-			const openK = easeOutCubic((lt - 1.0) / 0.16)
-			const closeK = lt > 2.5 ? Math.max(0, (lt - 2.5) / 0.18) : 0
+			const openK = easeOutCubic((lt - 0.95) / 0.15)
+			const closeK = lt > 3.1 ? Math.max(0, (lt - 3.1) / 0.18) : 0
 			const opacity = openK * (1 - closeK)
 			const scale = 0.97 + 0.03 * openK - 0.02 * closeK
-			const hoverIndex = lt >= 2.05 && lt < 2.52 ? 3 : -1
+			// data-mi="6" is the Fact Spreader parent group; keep highlighted while submenu is open
+			const hoverIndex = lt >= 1.78 ? 6 : -1
 			return { visible: opacity > 0.01, x: menuPos.x, y: menuPos.y, opacity, scale, hoverIndex }
+		}
+
+		const submenuStateAt = (t) => {
+			const hidden = { visible: false, x: subPos.x, y: subPos.y, opacity: 0, scale: 0.97, hoverIndex: -1 }
+			if (t < S[2].start + 1.95 || t >= S[2].start + 3.28) return hidden
+			const lt = t - S[2].start
+			const openK = easeOutCubic((lt - 1.95) / 0.15)
+			const closeK = lt > 3.1 ? Math.max(0, (lt - 3.1) / 0.18) : 0
+			const opacity = openK * (1 - closeK)
+			const scale = 0.97 + 0.03 * openK - 0.02 * closeK
+			const hoverIndex = lt >= 2.68 ? 0 : -1
+			return { visible: opacity > 0.01, x: subPos.x, y: subPos.y, opacity, scale, hoverIndex }
 		}
 
 		const calloutAt = (t) => {
@@ -932,6 +977,7 @@ async function main() {
 				t,
 				cam: camAt(t),
 				menu: menuStateAt(t),
+				submenu: submenuStateAt(t),
 				popup: pc,
 				ring: ringAt(t),
 				callout: calloutAt(t),
@@ -965,7 +1011,7 @@ async function main() {
 		// Per-frame continuous synchronization (region-pick hover outline tracking cursor)
 		const beforeCapture = async (t) => {
 			// During region-pick hover & drag sync extension content-script mouse position
-			if (t >= S[2].start + 2.8 && t <= S[3].start + 3.7) {
+			if (t >= S[2].start + 3.35 && t <= S[3].start + 3.7) {
 				const cur = cursorAt(t)
 				const p = s2p(camAt(t), cur.x, cur.y)
 				await feed.bringToFront()
@@ -1062,7 +1108,7 @@ async function main() {
 		if (STILLS_ONLY) {
 			const targetsLt = [
 				[1, 1.1], [1, 5.8],
-				[2, 1.3], [2, 2.25],
+				[2, 1.2], [2, 2.2], [2, 2.95],
 				[3, 2.3], [3, 5.0],
 				[4, 2.0], [4, 5.3],
 				[5, 3.5], [5, 10.0],

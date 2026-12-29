@@ -97,7 +97,7 @@ Saw a questionable claim on social media? With Fact Spreader you can select any 
 Links:
 • Chrome Web Store: https://chromewebstore.google.com/detail/fact-spreader/jikiecjhdofccpaejidggiiiejogemni
 • Firefox Add-ons: https://addons.mozilla.org/firefox/addon/fact-spreader/
-• GitHub (open source): https://github.com/caboe/browser-fact
+• GitHub (open source): https://github.com/caboe/fact-spreader-browser-plugin
 
 Fact Spreader works with your own LLM endpoint (OpenAI-compatible, Anthropic, Gemini, Ollama, LM Studio and more). Setup and configuration are shown in our second video.
 """

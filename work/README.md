@@ -45,7 +45,7 @@ If you want to install a specific version or contribute to development, you can 
 
 Steps:
 
-1. Clone repo: [https://github.com/caboe/fact-check-extention](https://github.com/caboe/fact-check-extention)
+1. Clone repo: [https://github.com/caboe/fact-spreader-browser-plugin](https://github.com/caboe/fact-spreader-browser-plugin)
 2. Run the build command: `bun run build`. This will build the extension in the `dist-chrome/` directory.
 3. Open Chrome and go to `chrome://extensions/`.
 4. Enable "Developer mode" using the toggle in the top right corner.

@@ -9,6 +9,7 @@
 	import ModelPicker from './ModelPicker.svelte'
 	import {
 		extensionOrigin,
+		isInsecureRemoteHttpUrl,
 		isLocalEndpointUrl,
 		ollamaServeCommand,
 		splashServeCommand,
@@ -197,6 +198,17 @@
 			}
 			if (existingTitles.includes(title)) {
 				errorKey = 'endpoint.duplicate'
+				return
+			}
+			if (isInsecureRemoteHttpUrl(url) && !confirm(t('endpoint.insecureHttpConfirm'))) {
+				return
+			}
+			const modelsUrlTrimmed = modelsUrlText.trim()
+			if (
+				modelsUrlTrimmed &&
+				isInsecureRemoteHttpUrl(modelsUrlTrimmed) &&
+				!confirm(t('endpoint.insecureHttpConfirm'))
+			) {
 				return
 			}
 			const maxTokensRaw = String(maxTokensText ?? '').trim()

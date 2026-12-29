@@ -85,7 +85,8 @@ test('badge shows an ellipsis during the run, stays until seen, then clears', as
 				worker.evaluate(async (id: number) => {
 					const raw = await chrome.storage.session.get('fs:drafts')
 					const d = (raw['fs:drafts'] ?? {})[String(id)] as
-						{ result?: { state?: string } } | undefined
+						| { result?: { state?: string } }
+						| undefined
 					return d?.result?.state ?? null
 				}, tabId),
 			)
@@ -194,7 +195,9 @@ test('thinking toggle defaults to off and switches request thinking mode', async
 		await expect(toggle).not.toBeChecked()
 
 		await popup.click('[data-testid="popup-check-btn"]')
-		await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
+		const firstRunResult = await h.waitForRunState(worker, tabId, ['FINISHED'])
+		expect(firstRunResult.state).toBe('FINISHED')
+		expect((firstRunResult.result as { text: string }).text).toContain('Das ist die Antwort.')
 		const firstBody = JSON.parse(
 			provider.requests.filter((r) => r.url === '/v1/chat/completions').pop()!.body,
 		)
@@ -216,7 +219,9 @@ test('thinking toggle defaults to off and switches request thinking mode', async
 
 		await popup.click('[data-testid="popup-check-btn"]')
 		await expect.poll(() => provider.countRequests('/v1/chat/completions')).toBe(2)
-		await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
+		const secondRunResult = await h.waitForRunState(worker, tabId, ['FINISHED'])
+		expect(secondRunResult.state).toBe('FINISHED')
+		expect((secondRunResult.result as { text: string }).text).toContain('Das ist die Antwort.')
 		const secondBody = JSON.parse(
 			provider.requests.filter((r) => r.url === '/v1/chat/completions').pop()!.body,
 		)
@@ -261,7 +266,9 @@ test('answer length slider ranges from 10 to 200 words and persists into prompt'
 			.toBe(120)
 
 		await popup.click('[data-testid="popup-check-btn"]')
-		await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
+		const sliderRunResult = await h.waitForRunState(worker, tabId, ['FINISHED'])
+		expect(sliderRunResult.state).toBe('FINISHED')
+		expect((sliderRunResult.result as { text: string }).text).toContain('Das ist die Antwort.')
 		const body = JSON.parse(
 			provider.requests.filter((r) => r.url === '/v1/chat/completions').pop()!.body,
 		)
@@ -306,7 +313,9 @@ test('role selector switches the active role used for runs', async () => {
 			.toBe('scientist')
 
 		await popup.click('[data-testid="popup-check-btn"]')
-		await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
+		const roleRunResult = await h.waitForRunState(worker, tabId, ['FINISHED'])
+		expect(roleRunResult.state).toBe('FINISHED')
+		expect((roleRunResult.result as { text: string }).text).toContain('Das ist die Antwort.')
 		const body = JSON.parse(
 			provider.requests.filter((r) => r.url === '/v1/chat/completions').pop()!.body,
 		)

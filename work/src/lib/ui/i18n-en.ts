@@ -127,7 +127,7 @@ const dict: Record<string, string> = {
 	'popup.pageSelectionTitle': 'Selected on page',
 	'popup.manualInputLabel': 'Your own text (alternative to page selection)',
 	'popup.modePage': 'Selection',
-	'popup.modeManual': 'Own TextInput',
+	'popup.modeManual': 'Own text',
 	'popup.sendTextOnly': 'Only the selected text will be checked.',
 	'popup.sendBoth': 'Will check: selected text and image.',
 	'popup.sendImageOnly': 'Will check: the selected image.',
@@ -206,5 +206,13 @@ const dict: Record<string, string> = {
 	'error.UNSUPPORTED': 'This feature is not supported for this provider.',
 	'error.BAD_RESPONSE': 'The provider response could not be read.',
 	'error.HTTP_ERROR': 'The provider answered with an HTTP error.',
+	'contextMenu.selectContent': 'Select content',
+	'contextMenu.selectContext': 'Select context',
+	'endpoint.insecureHttpConfirm':
+		'Warning: This http:// URL is not a local address. API keys and page content will be sent unencrypted and can be read on the network. Continue and save anyway?',
+	'prompt.checkImage': 'Please check the claim in the image.',
+	'rag.warningEmpty': 'RAG {title}: empty response',
+	'rag.warningUnreachable': 'RAG {title}: unreachable',
+	'popup.wordsCount.one': '{count} word',
 }
 export default dict

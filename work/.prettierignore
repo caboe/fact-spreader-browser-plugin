@@ -1,4 +1,21 @@
-# Package Managers
+# Lockfiles
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
+bun.lockb
+bun.lock
+
+# Generated files
+src/i18n/i18n-*.ts
+src/i18n/formatters.ts
+
+# Build and tool output
+.svelte-kit/
+dist-chrome/
+dist-firefox/
+build/
+release-*/
+test-results/
+.tmp/
+.npm-cache/
+conductor/

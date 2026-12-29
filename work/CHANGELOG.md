@@ -8,7 +8,7 @@ All notable changes to the Fact Spreader browser extension.
 
 - v2 architecture: background-owned run coordinator with per-tab drafts/results, streams that survive closing the popup, prefill from page selection, image pick with 1600 px scaling, video via Gemini native API (YouTube URL or direct file up to 15 MB).
 - Settings tab (options_ui) with endpoint templates, model directory picker, endpoint test, role editor, master prompt template, sampling and word count, RAG endpoints, privacy note and first-install intro.
-- Schema 6 storage under fs:* keys with an idempotent migration from schema 5; old keys stay as fallback.
+- Schema 6 storage under fs:\* keys with an idempotent migration from schema 5; old keys stay as fallback.
 - Tailwind CSS v4 tokens, bundled local fonts and logo, five UI languages from chrome.i18n.getUILanguage().
 - Conflict dialogs for a running check and pending captures, badge indicators, abort with partial text.
 

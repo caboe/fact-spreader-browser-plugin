@@ -6,11 +6,11 @@ Canonical, ready-to-paste listing texts for **version 6.0.0** and pointers to th
 
 ## Field limits & upload locations
 
-| Dashboard field | Limit | File to copy from |
-| --- | --- | --- |
-| Short description | 132 characters | `store-short-description-en.txt` (126 chars) — also consider updating `description` in `public/manifest.json` and `public/manifest.firefox.json` on the next build so new packages match |
-| Detailed description | 16,000 characters | `store-description-en.txt` (4227 chars) — English listing tab (current store listing language is English) |
-| Screenshots (up to 5) | 1280×800 or 640×400 PNG/JPEG | `images/store/1-…png` through `5-…png` — all 1280×800 RGB PNG, upload in numbered order (details in `images/store/README.md`) |
+| Dashboard field       | Limit                        | File to copy from                                                                                                                                                                        |
+| --------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Short description     | 132 characters               | `store-short-description-en.txt` (126 chars) — also consider updating `description` in `public/manifest.json` and `public/manifest.firefox.json` on the next build so new packages match |
+| Detailed description  | 16,000 characters            | `store-description-en.txt` (4227 chars) — English listing tab (current store listing language is English)                                                                                |
+| Screenshots (up to 5) | 1280×800 or 640×400 PNG/JPEG | `images/store/1-…png` through `5-…png` — all 1280×800 RGB PNG, upload in numbered order (details in `images/store/README.md`)                                                            |
 
 ## Short description (copy into "Short description")
 

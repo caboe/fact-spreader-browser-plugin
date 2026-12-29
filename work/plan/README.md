@@ -43,16 +43,16 @@ Erfolg ist erreicht, wenn die Abnahmekriterien in [04-tests-und-abnahme.md](04-t
 
 ## 3. Entscheidungen
 
-| Thema | Entscheidung |
-| --- | --- |
-| Rolle | Nur Provider-Endpunkte (BYO). Kein Gerätetoken, kein /v1/factcheck, kein Kompakt-Report. |
-| UI-Stack | Tailwind v4 mit Token-CSS; Skeleton UI und Tailwind-3-Konfiguration entfallen; Svelte 5 bleibt. |
-| Dark Mode | Nur Light. Umschalter und `theme.svelte.ts` entfallen. |
-| Video | Video-URL an Gemini; andere Endpunkte zeigen einen Hinweis. Keine Frame-Extraktion. |
-| Haupt-UI | Popup für die Prüfung, eigener Tab für Einstellungen und Startseite. |
+| Thema      | Entscheidung                                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Rolle      | Nur Provider-Endpunkte (BYO). Kein Gerätetoken, kein /v1/factcheck, kein Kompakt-Report.                               |
+| UI-Stack   | Tailwind v4 mit Token-CSS; Skeleton UI und Tailwind-3-Konfiguration entfallen; Svelte 5 bleibt.                        |
+| Dark Mode  | Nur Light. Umschalter und `theme.svelte.ts` entfallen.                                                                 |
+| Video      | Video-URL an Gemini; andere Endpunkte zeigen einen Hinweis. Keine Frame-Extraktion.                                    |
+| Haupt-UI   | Popup für die Prüfung, eigener Tab für Einstellungen und Startseite.                                                   |
 | Persistenz | Entwurf und Ergebnis pro Tab, genau eine laufende Prüfung; Bestätigung, wenn ein Lauf oder ein Ergebnis ersetzt würde. |
-| Editierbar | System-Prompt je Rolle, Sampling-Parameter, Antwortlänge und Standardrolle, `max_tokens` und Rollen-Platzierung. |
-| Bestand | RAG, eigene Rollen, Anthropic und lokale Provider, fünf Sprachen, Migration aus Version 5, Dokumentationsseite www. |
+| Editierbar | System-Prompt je Rolle, Sampling-Parameter, Antwortlänge und Standardrolle, `max_tokens` und Rollen-Platzierung.       |
+| Bestand    | RAG, eigene Rollen, Anthropic und lokale Provider, fünf Sprachen, Migration aus Version 5, Dokumentationsseite www.    |
 
 Einordnung: Der Server-Client existiert bereits als fact-spreader-browser-extension (v0.1.0). Er bleibt unangetastet und dient nur als Musterquelle für Job-Koordinator, Storage-Repository und Optionsseite. Vor dem Release ist zu entscheiden, ob beide Erweiterungen unter demselben Store-Namen laufen (siehe [05-risiken-und-offene-punkte.md](05-risiken-und-offene-punkte.md)).
 
@@ -63,32 +63,32 @@ Einordnung: Der Server-Client existiert bereits als fact-spreader-browser-extens
 - Bestehende Erweiterungs-IDs und die Firefox-gecko-ID bleiben; der Name bleibt Fact Spreader.
 - Kein Verlauf, kein Import und Export, keine eigenen HTTP-Header, kein Markdown-Rendering, kein Side Panel.
 - Die drei nicht committeten Dateien im Arbeitsverzeichnis (public/manifest.json, public/manifest.firefox.json, src/lib/util/role.svelte.ts) werden nicht angefasst.
- - Die drei nicht committeten Dateien im Arbeitsverzeichnis (public/manifest.json, public/manifest.firefox.json, src/lib/util/role.svelte.ts) bleiben erhalten und bilden die Basis: die Manifeste stehen auf 5.0.1, die weichere Wortzahlvorgabe geht in die neue Prompt-Vorlage über.
+- Die drei nicht committeten Dateien im Arbeitsverzeichnis (public/manifest.json, public/manifest.firefox.json, src/lib/util/role.svelte.ts) bleiben erhalten und bilden die Basis: die Manifeste stehen auf 5.0.1, die weichere Wortzahlvorgabe geht in die neue Prompt-Vorlage über.
 
 ## 5. Dokumente
 
-| Datei | Inhalt |
-| --- | --- |
-| README.md | Ziel, Umfang, Entscheidungen, Annahmen, Phasenübersicht, Arbeitsregeln |
-| 00-ist-zustand.md | Der heutige Code mit Schlüsseln, Typen, Abläufen und Schwächen, damit der Plan nach einem Verschieben eigenständig bleibt |
-| 01-architektur.md | Prozesse, Speicher-Schema, Migration, Nachrichtenprotokoll, Zustandsautomat, Konfliktregeln, Datenflüsse |
-| 02-design.md | Tokens, Schriften, Logo, Komponenten, Layout, Barrierefreiheit, Design-Abnahme |
-| 03-phasen.md | Phasen 0 bis 7 mit Aufgaben, betroffenen Dateien, Tests und Gates |
-| 04-tests-und-abnahme.md | Teststrategie, Fixtures, Fake-Provider, Abnahmekriterien |
-| 05-risiken-und-offene-punkte.md | Risiken, Spikes, offene Entscheidungen, Antworten auf „Habe ich was übersehen?" |
+| Datei                           | Inhalt                                                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| README.md                       | Ziel, Umfang, Entscheidungen, Annahmen, Phasenübersicht, Arbeitsregeln                                                    |
+| 00-ist-zustand.md               | Der heutige Code mit Schlüsseln, Typen, Abläufen und Schwächen, damit der Plan nach einem Verschieben eigenständig bleibt |
+| 01-architektur.md               | Prozesse, Speicher-Schema, Migration, Nachrichtenprotokoll, Zustandsautomat, Konfliktregeln, Datenflüsse                  |
+| 02-design.md                    | Tokens, Schriften, Logo, Komponenten, Layout, Barrierefreiheit, Design-Abnahme                                            |
+| 03-phasen.md                    | Phasen 0 bis 7 mit Aufgaben, betroffenen Dateien, Tests und Gates                                                         |
+| 04-tests-und-abnahme.md         | Teststrategie, Fixtures, Fake-Provider, Abnahmekriterien                                                                  |
+| 05-risiken-und-offene-punkte.md | Risiken, Spikes, offene Entscheidungen, Antworten auf „Habe ich was übersehen?"                                           |
 
 ## 6. Phasenübersicht
 
-| Phase | Inhalt | Ergebnis und Gate |
-| --- | --- | --- |
-| 0 | Spikes: Gemini-Video mit echtem Schlüssel (YouTube und direkte Datei), Tailwind 4 mit Svelte 5 und zwei HTML-Einstiegen bauen, storage.session und IndexedDB in Firefox prüfen (auch private Fenster), Schriften und Logo aus fact-spreader-server/web/static übernehmen | Entscheidungen dokumentiert, kein Produktionscode |
-| 1 | Fundament: Speicherlayer, Migration 5 nach 6, Run-Koordinator, Nachrichtenprotokoll, Design-Tokens und Grundkomponenten, Vitest-Setup | Unit-Tests grün; ein Lauf übersteht das Schließen des Popups (E2E) |
-| 2 | Provider-Adapter und Modellabruf, RAG-Stufe im Koordinator, Prüfung aller Vorlagen gegen echte Modellverzeichnisse | Offline-Tests gegen den Fake-Provider grün |
-| 3 | Capture: Vorbelegung, Pending-Captures, Konfliktdialoge, Bildauswahl, Video-Auflösung, viertes Kontextmenü | E2E für Vorbelegung, Tab-Wechsel, Konflikt, Abbruch |
-| 4 | Einstellungs-Tab mit Intro, Endpunktverwaltung, Rollen- und Prompt-Editor, Antwort und Sampling, RAG, Datenschutz | Konfiguration vollständig außerhalb des Popups; fünf Sprachen vollständig |
-| 5 | Popup-Neubau mit allen Zuständen, Badge, Sprung zum laufenden Tab | E2E für alle Popup-Zustände |
-| 6 | Härtung: Barrierefreiheit, Design-Abnahme, Fehlerzustände, Datenschutzhinweise, Streaming-Performance | Abnahmekriterien erfüllt |
-| 7 | Dokumentation und Release: Chrome- und Firefox-Build, Version 6.0.0 | check, lint, `test:unit` und test grün; beide ZIPs erzeugt |
+| Phase | Inhalt                                                                                                                                                                                                                                                                   | Ergebnis und Gate                                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| 0     | Spikes: Gemini-Video mit echtem Schlüssel (YouTube und direkte Datei), Tailwind 4 mit Svelte 5 und zwei HTML-Einstiegen bauen, storage.session und IndexedDB in Firefox prüfen (auch private Fenster), Schriften und Logo aus fact-spreader-server/web/static übernehmen | Entscheidungen dokumentiert, kein Produktionscode                         |
+| 1     | Fundament: Speicherlayer, Migration 5 nach 6, Run-Koordinator, Nachrichtenprotokoll, Design-Tokens und Grundkomponenten, Vitest-Setup                                                                                                                                    | Unit-Tests grün; ein Lauf übersteht das Schließen des Popups (E2E)        |
+| 2     | Provider-Adapter und Modellabruf, RAG-Stufe im Koordinator, Prüfung aller Vorlagen gegen echte Modellverzeichnisse                                                                                                                                                       | Offline-Tests gegen den Fake-Provider grün                                |
+| 3     | Capture: Vorbelegung, Pending-Captures, Konfliktdialoge, Bildauswahl, Video-Auflösung, viertes Kontextmenü                                                                                                                                                               | E2E für Vorbelegung, Tab-Wechsel, Konflikt, Abbruch                       |
+| 4     | Einstellungs-Tab mit Intro, Endpunktverwaltung, Rollen- und Prompt-Editor, Antwort und Sampling, RAG, Datenschutz                                                                                                                                                        | Konfiguration vollständig außerhalb des Popups; fünf Sprachen vollständig |
+| 5     | Popup-Neubau mit allen Zuständen, Badge, Sprung zum laufenden Tab                                                                                                                                                                                                        | E2E für alle Popup-Zustände                                               |
+| 6     | Härtung: Barrierefreiheit, Design-Abnahme, Fehlerzustände, Datenschutzhinweise, Streaming-Performance                                                                                                                                                                    | Abnahmekriterien erfüllt                                                  |
+| 7     | Dokumentation und Release: Chrome- und Firefox-Build, Version 6.0.0                                                                                                                                                                                                      | check, lint, `test:unit` und test grün; beide ZIPs erzeugt                |
 
 Die Aufgaben, Dateien und Gates je Phase stehen in [03-phasen.md](03-phasen.md).
 

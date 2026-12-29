@@ -4,54 +4,54 @@ Verbindliche Grundlage für die Umsetzung von Fact Spreader v2. Der Plan in [REA
 
 ## 1. Prozesse und Verantwortlichkeiten
 
-| Prozess | Besitzt | Tut nicht |
-| --- | --- | --- |
-| Hintergrund (`src/background.ts`) | Kontextmenüs, Migration, Lauf-Koordinator, Pending-Captures, Badge, Tab-Lebenszyklus, alleiniger Schreiber für `fs:*` | keine UI |
-| Content-Script (`src/content.ts`) | Lesen der Auswahl, Bildauswahl auf der Seite, Videoauflösung, Skalieren von Bildern | kein Zustand über die Seite hinweg, kein Provider-Aufruf |
-| Popup (`src/main.ts`) | Anzeige des Tab-Slots, Eingabe, Start und Abbruch, Konfliktdialoge | kein Fetch an Provider oder RAG, kein direktes Schreiben in `fs:*` |
-| Einstellungs-Tab (`src/options.ts`) | gesamte Konfiguration, Intro, Anzeige eines laufenden Laufs | keine Läufe starten, außer über dieselben Nachrichten wie das Popup |
+| Prozess                             | Besitzt                                                                                                               | Tut nicht                                                           |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Hintergrund (`src/background.ts`)   | Kontextmenüs, Migration, Lauf-Koordinator, Pending-Captures, Badge, Tab-Lebenszyklus, alleiniger Schreiber für `fs:*` | keine UI                                                            |
+| Content-Script (`src/content.ts`)   | Lesen der Auswahl, Bildauswahl auf der Seite, Videoauflösung, Skalieren von Bildern                                   | kein Zustand über die Seite hinweg, kein Provider-Aufruf            |
+| Popup (`src/main.ts`)               | Anzeige des Tab-Slots, Eingabe, Start und Abbruch, Konfliktdialoge                                                    | kein Fetch an Provider oder RAG, kein direktes Schreiben in `fs:*`  |
+| Einstellungs-Tab (`src/options.ts`) | gesamte Konfiguration, Intro, Anzeige eines laufenden Laufs                                                           | keine Läufe starten, außer über dieselben Nachrichten wie das Popup |
 
 Alle Schreibvorgänge laufen über den Hintergrund. So gibt es einen einzigen Schreiber, eine Reihenfolge und eine Validierung. Die Ansichten lesen ihren Zustand über `getSnapshot` und abonnieren `chrome.storage.onChanged`.
 
 ## 2. Modulstruktur
 
-| Pfad | Art | Inhalt |
-| --- | --- | --- |
-| `src/background.ts` | geändert | Einstieg: Menüs, Nachrichten, Koordinator, Migration, Aufräumen |
-| `src/content.ts` | geändert | Auswahl, Bildauswahl, Videoauflösung, Bildskalierung |
-| `src/main.ts` | geändert | Popup-Einstieg, lädt `src/lib/ui/popup` |
-| `src/options.ts` | neu | Einstellungs-Tab, lädt `src/lib/ui/options` |
-| `src/lib/model/types.ts` | neu | `Endpoint`, `Role`, `RagEndpoint`, `Input`, `Draft`, `RunResult`, `ActiveRun`, `PendingCapture` |
-| `src/lib/model/schema.ts` | neu | Lesen, Prüfen und Schreiben der `fs:*`-Schlüssel |
-| `src/lib/model/migrate.ts` | neu | Migration der alten Schlüssel nach Schema 6 |
-| `src/lib/storage/local.ts` | neu | dünner Wrapper um `chrome.storage.local` |
-| `src/lib/storage/session.ts` | neu | dünner Wrapper um `chrome.storage.session` mit In-Memory-Spiegel |
-| `src/lib/storage/media.ts` | neu | IndexedDB `fact-spreader-media` für Bilder und Videodateien |
-| `src/lib/run/coordinator.ts` | neu | Zustandsautomat, ein aktiver Lauf, Herzschlag, Badge |
-| `src/lib/run/payload.ts` | neu | Aufbau der Anfrage je `apiType` |
-| `src/lib/run/stream.ts` | neu | SSE-Parser (aus `handleStreamResponse.svelte.ts`) |
-| `src/lib/run/rag.ts` | neu | RAG-Stufe, Fehler werden zu Warnungen |
-| `src/lib/run/providers/models.ts` | neu | Modellverzeichnis je `apiType`, Ursprungsprüfung |
-| `src/lib/capture/selection.ts` | neu | Auswahl lesen (Fenster und Eingabefeld), URL und Titel |
-| `src/lib/capture/image.ts` | neu | Skalieren auf 1600 px, JPEG 0,85 (aus `imageProcessing.ts`) |
-| `src/lib/capture/video.ts` | neu | YouTube-Erkennung, `currentSrc`, `og:video`, Größenprüfung |
-| `src/lib/prompt/roleTemplate.ts` | neu | Vorlage und eingebaute Rollen (aus `role.svelte.ts`) |
-| `src/lib/prompt/getSystemRole.ts` | neu | Prompt-Aufbau, Platzhalterprüfung |
-| `src/lib/messages/protocol.ts` | neu | Nachrichtentypen und Fehlercodes |
-| `src/lib/ui/primitives/` | neu | Button, Input, Textarea, Select, Checkbox, Tabs, Dialog, Toast, Card, StatusBadge, Progress |
-| `src/lib/ui/popup/` | neu | Popup-Ansichten für alle Zustände |
-| `src/lib/ui/options/` | neu | Abschnitte des Einstellungs-Tabs |
-| `src/lib/state/`, `src/lib/util/PersistState.svelte.ts`, `src/TSelectedContent.ts`, `src/popupState.svelte.ts` | ersetzt | entfallen nach Phase 5; die alten Dateien werden erst gelöscht, wenn die Migration und die Tests grün sind |
+| Pfad                                                                                                           | Art      | Inhalt                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| `src/background.ts`                                                                                            | geändert | Einstieg: Menüs, Nachrichten, Koordinator, Migration, Aufräumen                                            |
+| `src/content.ts`                                                                                               | geändert | Auswahl, Bildauswahl, Videoauflösung, Bildskalierung                                                       |
+| `src/main.ts`                                                                                                  | geändert | Popup-Einstieg, lädt `src/lib/ui/popup`                                                                    |
+| `src/options.ts`                                                                                               | neu      | Einstellungs-Tab, lädt `src/lib/ui/options`                                                                |
+| `src/lib/model/types.ts`                                                                                       | neu      | `Endpoint`, `Role`, `RagEndpoint`, `Input`, `Draft`, `RunResult`, `ActiveRun`, `PendingCapture`            |
+| `src/lib/model/schema.ts`                                                                                      | neu      | Lesen, Prüfen und Schreiben der `fs:*`-Schlüssel                                                           |
+| `src/lib/model/migrate.ts`                                                                                     | neu      | Migration der alten Schlüssel nach Schema 6                                                                |
+| `src/lib/storage/local.ts`                                                                                     | neu      | dünner Wrapper um `chrome.storage.local`                                                                   |
+| `src/lib/storage/session.ts`                                                                                   | neu      | dünner Wrapper um `chrome.storage.session` mit In-Memory-Spiegel                                           |
+| `src/lib/storage/media.ts`                                                                                     | neu      | IndexedDB `fact-spreader-media` für Bilder und Videodateien                                                |
+| `src/lib/run/coordinator.ts`                                                                                   | neu      | Zustandsautomat, ein aktiver Lauf, Herzschlag, Badge                                                       |
+| `src/lib/run/payload.ts`                                                                                       | neu      | Aufbau der Anfrage je `apiType`                                                                            |
+| `src/lib/run/stream.ts`                                                                                        | neu      | SSE-Parser (aus `handleStreamResponse.svelte.ts`)                                                          |
+| `src/lib/run/rag.ts`                                                                                           | neu      | RAG-Stufe, Fehler werden zu Warnungen                                                                      |
+| `src/lib/run/providers/models.ts`                                                                              | neu      | Modellverzeichnis je `apiType`, Ursprungsprüfung                                                           |
+| `src/lib/capture/selection.ts`                                                                                 | neu      | Auswahl lesen (Fenster und Eingabefeld), URL und Titel                                                     |
+| `src/lib/capture/image.ts`                                                                                     | neu      | Skalieren auf 1600 px, JPEG 0,85 (aus `imageProcessing.ts`)                                                |
+| `src/lib/capture/video.ts`                                                                                     | neu      | YouTube-Erkennung, `currentSrc`, `og:video`, Größenprüfung                                                 |
+| `src/lib/prompt/roleTemplate.ts`                                                                               | neu      | Vorlage und eingebaute Rollen (aus `role.svelte.ts`)                                                       |
+| `src/lib/prompt/getSystemRole.ts`                                                                              | neu      | Prompt-Aufbau, Platzhalterprüfung                                                                          |
+| `src/lib/messages/protocol.ts`                                                                                 | neu      | Nachrichtentypen und Fehlercodes                                                                           |
+| `src/lib/ui/primitives/`                                                                                       | neu      | Button, Input, Textarea, Select, Checkbox, Tabs, Dialog, Toast, Card, StatusBadge, Progress                |
+| `src/lib/ui/popup/`                                                                                            | neu      | Popup-Ansichten für alle Zustände                                                                          |
+| `src/lib/ui/options/`                                                                                          | neu      | Abschnitte des Einstellungs-Tabs                                                                           |
+| `src/lib/state/`, `src/lib/util/PersistState.svelte.ts`, `src/TSelectedContent.ts`, `src/popupState.svelte.ts` | ersetzt  | entfallen nach Phase 5; die alten Dateien werden erst gelöscht, wenn die Migration und die Tests grün sind |
 
 ## 3. Speicher
 
 ### 3.1 Ebenen
 
-| Ebene | Zweck | Schlüssel |
-| --- | --- | --- |
-| `chrome.storage.local` | Einstellungen, Schlüssel, Rollen | `fs:meta`, `fs:endpoints`, `fs:roles`, `fs:defaults`, `fs:ragEndpoints`, `fs:ui` |
-| `chrome.storage.session` | Entwürfe, Ergebnisse, aktiver Lauf, Pending-Captures (nur Metadaten und Text) | `fs:drafts`, `fs:activeRun`, `fs:pending` |
-| IndexedDB `fact-spreader-media` | Bilder und Videodateien | Object Store `media`, Schlüssel `id`, Index `tabId` |
+| Ebene                           | Zweck                                                                         | Schlüssel                                                                        |
+| ------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `chrome.storage.local`          | Einstellungen, Schlüssel, Rollen                                              | `fs:meta`, `fs:endpoints`, `fs:roles`, `fs:defaults`, `fs:ragEndpoints`, `fs:ui` |
+| `chrome.storage.session`        | Entwürfe, Ergebnisse, aktiver Lauf, Pending-Captures (nur Metadaten und Text) | `fs:drafts`, `fs:activeRun`, `fs:pending`                                        |
+| IndexedDB `fact-spreader-media` | Bilder und Videodateien                                                       | Object Store `media`, Schlüssel `id`, Index `tabId`                              |
 
 ### 3.2 Schemata (Schema-Version 6)
 
@@ -178,7 +178,7 @@ fs:pending = { [tabId: number]: PendingCapture[] }
 fs:activeRun = ActiveRun | null
 ```
 
- Der Snapshot ist nur im Speicher des Koordinators vorhanden und enthält bewusst keinen API-Schlüssel: Der Hintergrund liest den Schlüssel beim Start einmal aus `fs:endpoints` und schreibt ihn weder in die Session noch in das Ergebnis. `fs:activeRun` ist nur ein Zeiger auf den laufenden Lauf (Ein-Lauf-Regel, Herzschlag, Anzeige in einem anderen Tab); Fortschritt und Teiltext stehen in `Draft.result`.
+Der Snapshot ist nur im Speicher des Koordinators vorhanden und enthält bewusst keinen API-Schlüssel: Der Hintergrund liest den Schlüssel beim Start einmal aus `fs:endpoints` und schreibt ihn weder in die Session noch in das Ergebnis. `fs:activeRun` ist nur ein Zeiger auf den laufenden Lauf (Ein-Lauf-Regel, Herzschlag, Anzeige in einem anderen Tab); Fortschritt und Teiltext stehen in `Draft.result`.
 
 ### 3.3 Schreibregeln
 
@@ -203,21 +203,21 @@ fs:activeRun = ActiveRun | null
 
 **Idempotenz.** Ein zweiter Start findet `schemaVersion: 6` und überspringt die Migration. Schlägt ein Schritt fehl, wird `fs:meta` nicht geschrieben und der nächste Start versucht es erneut.
 
-| Alter Schlüssel | Feld | Neuer Ort | Regel |
-| --- | --- | --- | --- |
-| `endpoints` | `list[]` | `fs:endpoints.list` | je Endpunkt eine `id` (UUID) erzeugen; fehlender `apiType` wird `openai`, fehlende `rolePlacement` wird `system`; `models: null`, `modelMode: manual`, `canProcessVideo` nur bei `gemini` wahr, `maxTokens` leer |
-| `endpoints` | `selected`, `lastUsed` | `fs:endpoints.selectedId`, `lastUsedId` | Zuordnung über `title`, erster Treffer; unbekannter Titel wird `null` |
-| `unifiedState` | `selectedRole` | `fs:defaults.roleId` | unbekannte Rolle wird `basicRoles[0].id` |
-| `unifiedState` | `useRag` | `fs:defaults.useRag` | unverändert |
-| `unifiedState` | `selectedRagEndpoints` | `fs:defaults.ragEndpointIds` | Titel werden zu IDs; unbekannte Titel entfallen |
-| `unifiedState` | `hasSeenIntroduction` (auch die Kopie in `Popup.svelte`) | `fs:ui.hasSeenIntroduction` | wahr, wenn eine der beiden Kopien wahr ist |
-| `unifiedState` | `selectedContent`, `result`, `reasoning`, `contextEnabled`, `contextText` | – | verworfen: flüchtiger Inhalt ohne Tab-Bezug |
-| `apiRequest` | `range` | `fs:defaults.wordCount` | auf 3 bis 500 begrenzen |
-| `apiRequest` | `rolePlacement`, `showAiHint`, `state` | – | `rolePlacement` wird pro Endpunkt verwaltet; der KI-Hinweis bleibt immer an; `state` ist flüchtig |
-| `modelParams` | die vier Parameter | `fs:defaults.sampling` | unverändert |
-| `customRoles` | `customRoles` | `fs:roles.custom` | unverändert |
-| `ragEndpoints` | `list[]` | `fs:ragEndpoints.list` | je Eintrag eine `id` ergänzen |
-| `popupState`, `factCheckExtensionTheme`, `pendingContextMenu*` | – | – | verworfen: Ansichtszustand, Dark Mode, alte Pending-Daten |
+| Alter Schlüssel                                                | Feld                                                                      | Neuer Ort                               | Regel                                                                                                                                                                                                            |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `endpoints`                                                    | `list[]`                                                                  | `fs:endpoints.list`                     | je Endpunkt eine `id` (UUID) erzeugen; fehlender `apiType` wird `openai`, fehlende `rolePlacement` wird `system`; `models: null`, `modelMode: manual`, `canProcessVideo` nur bei `gemini` wahr, `maxTokens` leer |
+| `endpoints`                                                    | `selected`, `lastUsed`                                                    | `fs:endpoints.selectedId`, `lastUsedId` | Zuordnung über `title`, erster Treffer; unbekannter Titel wird `null`                                                                                                                                            |
+| `unifiedState`                                                 | `selectedRole`                                                            | `fs:defaults.roleId`                    | unbekannte Rolle wird `basicRoles[0].id`                                                                                                                                                                         |
+| `unifiedState`                                                 | `useRag`                                                                  | `fs:defaults.useRag`                    | unverändert                                                                                                                                                                                                      |
+| `unifiedState`                                                 | `selectedRagEndpoints`                                                    | `fs:defaults.ragEndpointIds`            | Titel werden zu IDs; unbekannte Titel entfallen                                                                                                                                                                  |
+| `unifiedState`                                                 | `hasSeenIntroduction` (auch die Kopie in `Popup.svelte`)                  | `fs:ui.hasSeenIntroduction`             | wahr, wenn eine der beiden Kopien wahr ist                                                                                                                                                                       |
+| `unifiedState`                                                 | `selectedContent`, `result`, `reasoning`, `contextEnabled`, `contextText` | –                                       | verworfen: flüchtiger Inhalt ohne Tab-Bezug                                                                                                                                                                      |
+| `apiRequest`                                                   | `range`                                                                   | `fs:defaults.wordCount`                 | auf 3 bis 500 begrenzen                                                                                                                                                                                          |
+| `apiRequest`                                                   | `rolePlacement`, `showAiHint`, `state`                                    | –                                       | `rolePlacement` wird pro Endpunkt verwaltet; der KI-Hinweis bleibt immer an; `state` ist flüchtig                                                                                                                |
+| `modelParams`                                                  | die vier Parameter                                                        | `fs:defaults.sampling`                  | unverändert                                                                                                                                                                                                      |
+| `customRoles`                                                  | `customRoles`                                                             | `fs:roles.custom`                       | unverändert                                                                                                                                                                                                      |
+| `ragEndpoints`                                                 | `list[]`                                                                  | `fs:ragEndpoints.list`                  | je Eintrag eine `id` ergänzen                                                                                                                                                                                    |
+| `popupState`, `factCheckExtensionTheme`, `pendingContextMenu*` | –                                                                         | –                                       | verworfen: Ansichtszustand, Dark Mode, alte Pending-Daten                                                                                                                                                        |
 
 Die Rolle `scientist` und `satirist` werden nicht als Text kopiert. Ihre Texte bleiben im Code; nur ein vom Nutzer geänderter Text landet in `fs:roles.overrides`.
 
@@ -227,19 +227,19 @@ Alle Nachrichten sind in `src/lib/messages/protocol.ts` typisiert. Antworten sin
 
 ### 5.1 UI an Hintergrund (`chrome.runtime.sendMessage`)
 
-| Nachricht | Parameter | Antwort bei Erfolg | Fehlercodes |
-| --- | --- | --- | --- |
-| `getSnapshot` | `tabId` | `{ tabId, draft, pending, activeRun, settings, capture }` | `NO_TAB`, `STORAGE_ERROR` |
-| `startRun` | `tabId` | `{ runId }` | `EMPTY_INPUT`, `NO_ENDPOINT`, `ENDPOINT_NOT_CAPABLE`, `MEDIA_MISSING`, `RUN_ACTIVE`, `STORAGE_ERROR` |
-| `cancelRun` | `runId` | `{ ok: true }` | `RUN_NOT_FOUND` |
-| `resolvePending` | `tabId`, `pendingId`, `decision` (accept oder discard) | `{ draft, pending }` | `PENDING_NOT_FOUND` (auch bei Ablauf) |
-| `resetDraft` | `tabId` | `{ draft }` | `RUN_ACTIVE` |
-| `applyPageSelection` | `tabId` | `{ draft, pending }` | `NO_TAB`, `RESTRICTED_URL`, `NO_CONTENT_SCRIPT` |
-| `startImagePick`, `stopImagePick` | `tabId` | `{ ok: true }` | `NO_TAB`, `RESTRICTED_URL`, `NO_CONTENT_SCRIPT` |
-| `setResultSeen` | `tabId`, `runId` | `{ ok: true }` | `RESULT_NOT_FOUND` |
-| `listModels` | `endpointDraft` | `{ models, fetchedAt }` | `AUTH_FAILED`, `RATE_LIMITED`, `NETWORK`, `EMPTY_LIST`, `ORIGIN_MISMATCH`, `UNSUPPORTED`, `BAD_RESPONSE` |
-| `testEndpoint` | `endpointDraft` | `{ model, latencyMs }` | wie `listModels` |
-| `saveSettings` | `key`, `value` | `{ ok: true }` oder `{ ok: false, issues }` | `INVALID_KEY` |
+| Nachricht                         | Parameter                                              | Antwort bei Erfolg                                        | Fehlercodes                                                                                              |
+| --------------------------------- | ------------------------------------------------------ | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `getSnapshot`                     | `tabId`                                                | `{ tabId, draft, pending, activeRun, settings, capture }` | `NO_TAB`, `STORAGE_ERROR`                                                                                |
+| `startRun`                        | `tabId`                                                | `{ runId }`                                               | `EMPTY_INPUT`, `NO_ENDPOINT`, `ENDPOINT_NOT_CAPABLE`, `MEDIA_MISSING`, `RUN_ACTIVE`, `STORAGE_ERROR`     |
+| `cancelRun`                       | `runId`                                                | `{ ok: true }`                                            | `RUN_NOT_FOUND`                                                                                          |
+| `resolvePending`                  | `tabId`, `pendingId`, `decision` (accept oder discard) | `{ draft, pending }`                                      | `PENDING_NOT_FOUND` (auch bei Ablauf)                                                                    |
+| `resetDraft`                      | `tabId`                                                | `{ draft }`                                               | `RUN_ACTIVE`                                                                                             |
+| `applyPageSelection`              | `tabId`                                                | `{ draft, pending }`                                      | `NO_TAB`, `RESTRICTED_URL`, `NO_CONTENT_SCRIPT`                                                          |
+| `startImagePick`, `stopImagePick` | `tabId`                                                | `{ ok: true }`                                            | `NO_TAB`, `RESTRICTED_URL`, `NO_CONTENT_SCRIPT`                                                          |
+| `setResultSeen`                   | `tabId`, `runId`                                       | `{ ok: true }`                                            | `RESULT_NOT_FOUND`                                                                                       |
+| `listModels`                      | `endpointDraft`                                        | `{ models, fetchedAt }`                                   | `AUTH_FAILED`, `RATE_LIMITED`, `NETWORK`, `EMPTY_LIST`, `ORIGIN_MISMATCH`, `UNSUPPORTED`, `BAD_RESPONSE` |
+| `testEndpoint`                    | `endpointDraft`                                        | `{ model, latencyMs }`                                    | wie `listModels`                                                                                         |
+| `saveSettings`                    | `key`, `value`                                         | `{ ok: true }` oder `{ ok: false, issues }`               | `INVALID_KEY`                                                                                            |
 
 `settings` aus `getSnapshot` enthält `endpoints`, `roles`, `defaults`, `ragEndpoints` und `ui`. `capture` beschreibt, was auf der Seite möglich ist: `selection` (Text, URL und Titel der aktuellen Auswahl oder `null`), `canPrefill` und `canPick` (bei `chrome:`-, `chrome-extension:`- und leeren URLs falsch). `endpointDraft` ist ein Endpoint-Objekt, das auch ungespeicherte Felder enthalten darf (zum Beispiel einen neuen Schlüssel beim Bearbeiten).
 
@@ -247,12 +247,12 @@ Der Hintergrund nimmt Nachrichten nur von der eigenen Erweiterung an (`sender.id
 
 ### 5.2 Hintergrund und Content-Script
 
-| Richtung | Nachricht | Antwort | Fehlercodes |
-| --- | --- | --- | --- |
-| Hintergrund an Content | `capture:getSelection` | `{ text, url, title }` | `RESTRICTED_URL`, `NO_CONTENT_SCRIPT` |
-| Hintergrund an Content | `capture:startImagePick`, `capture:stopImagePick` | `{ ok: true }` | – |
-| Hintergrund an Content | `capture:resolveVideo` | `{ kind, url?, pageUrl, title }` | `NO_VIDEO` |
-| Content an Hintergrund | `capture:imagePicked { srcUrl, sourceUrl, dataUrl? }` | `{ ok: true }` | `IMAGE_UNAVAILABLE`, `IMAGE_TOO_LARGE` |
+| Richtung               | Nachricht                                             | Antwort                          | Fehlercodes                            |
+| ---------------------- | ----------------------------------------------------- | -------------------------------- | -------------------------------------- |
+| Hintergrund an Content | `capture:getSelection`                                | `{ text, url, title }`           | `RESTRICTED_URL`, `NO_CONTENT_SCRIPT`  |
+| Hintergrund an Content | `capture:startImagePick`, `capture:stopImagePick`     | `{ ok: true }`                   | –                                      |
+| Hintergrund an Content | `capture:resolveVideo`                                | `{ kind, url?, pageUrl, title }` | `NO_VIDEO`                             |
+| Content an Hintergrund | `capture:imagePicked { srcUrl, sourceUrl, dataUrl? }` | `{ ok: true }`                   | `IMAGE_UNAVAILABLE`, `IMAGE_TOO_LARGE` |
 
 ### 5.3 Hintergrund an UI
 
@@ -266,18 +266,18 @@ Jeder Code hat einen i18n-Schlüssel `error.<code>` in allen fünf Sprachen. `HT
 
 ### 6.1 Zustände
 
-| Von | Ereignis | Nach |
-| --- | --- | --- |
-| `EMPTY` | `startRun` mit gültigem Entwurf | `LOADING` |
-| `LOADING` | RAG wird abgefragt | `FETCHING_RAG` |
-| `LOADING`, `FETCHING_RAG` | RAG fertig oder übersprungen, Anfrage gesendet | `LOADING` |
-| `LOADING`, `FETCHING_RAG` | erstes Reasoning-Fragment | `THINKING` |
-| `LOADING`, `FETCHING_RAG`, `THINKING` | erstes Antwortfragment | `STREAMING` |
-| `THINKING`, `STREAMING` | Stream beendet, Text vorhanden | `FINISHED` |
-| aktiv | Stream beendet ohne Text, HTTP-Fehler oder verwertbarer Parser-Fehler | `ERROR` |
-| aktiv | `cancelRun`, Tab geschlossen oder Ersetzen bestätigt | `CANCELLED` |
-| aktiv | Worker neu gestartet, kein Lauf im Speicher | `INTERRUPTED` |
-| Endzustand | `startRun` | `LOADING` (neuer Lauf, alter Datensatz wird überschrieben) |
+| Von                                   | Ereignis                                                              | Nach                                                       |
+| ------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `EMPTY`                               | `startRun` mit gültigem Entwurf                                       | `LOADING`                                                  |
+| `LOADING`                             | RAG wird abgefragt                                                    | `FETCHING_RAG`                                             |
+| `LOADING`, `FETCHING_RAG`             | RAG fertig oder übersprungen, Anfrage gesendet                        | `LOADING`                                                  |
+| `LOADING`, `FETCHING_RAG`             | erstes Reasoning-Fragment                                             | `THINKING`                                                 |
+| `LOADING`, `FETCHING_RAG`, `THINKING` | erstes Antwortfragment                                                | `STREAMING`                                                |
+| `THINKING`, `STREAMING`               | Stream beendet, Text vorhanden                                        | `FINISHED`                                                 |
+| aktiv                                 | Stream beendet ohne Text, HTTP-Fehler oder verwertbarer Parser-Fehler | `ERROR`                                                    |
+| aktiv                                 | `cancelRun`, Tab geschlossen oder Ersetzen bestätigt                  | `CANCELLED`                                                |
+| aktiv                                 | Worker neu gestartet, kein Lauf im Speicher                           | `INTERRUPTED`                                              |
+| Endzustand                            | `startRun`                                                            | `LOADING` (neuer Lauf, alter Datensatz wird überschrieben) |
 
 `EMPTY` ist kein gespeicherter Zustand, sondern bedeutet: kein Ergebnis im Tab-Slot. `CANCELLED` und `INTERRUPTED` behalten den Teiltext mit `partial: true`.
 
@@ -310,20 +310,21 @@ Jeder Code hat einen i18n-Schlüssel `error.<code>` in allen fünf Sprachen. `HT
 
 „Leer" heißt: kein Entwurf oder ein Entwurf ohne Eingabetext, ohne Medien, ohne Ergebnis und ohne Kontext.
 
-| Auslöser | Tab-Slot | Aktiver Lauf | Aktion |
-| --- | --- | --- | --- |
-| Check-Schaltfläche | beliebig | keiner | Lauf starten |
-| Check-Schaltfläche | beliebig | aktiv, gleicher oder anderer Tab | Dialog „Prüfung läuft. Soll dies abgebrochen und eine neue Prüfung gestartet werden?" mit „Laufende Prüfung abbrechen und neu starten" (Gefahrenstil), „Laufende Prüfung ansehen" und „Abbrechen" |
-| Neue Auswahl (Kontextmenü, Bildauswahl, Video) | leer | keiner | direkt übernehmen |
-| Neue Auswahl | Entwurf, Ergebnis oder laufende Prüfung | – | `PendingCapture` anlegen; beim Öffnen Dialog mit „Ersetzen" und „Behalten" |
-| Neuer Kontext über das Kontextmenü | leer | keiner | als Kontext übernehmen |
-| Neuer Kontext über das Kontextmenü | nicht leer | – | `PendingCapture`; Dialog mit „Ersetzen", „Anhängen" und „Behalten" |
-| Vorbelegung beim Öffnen | leer | – | übernehmen |
-| Vorbelegung beim Öffnen | nicht leer | – | nicht übernehmen; Schaltfläche „Auswahl auf der Seite übernehmen" |
-| Zurücksetzen | mit Inhalt | keiner | Slot leeren, Medien löschen |
-| Zurücksetzen | mit Inhalt | aktiv in diesem Tab | Dialog wie beim Start; danach abbrechen und leeren |
+| Auslöser                                       | Tab-Slot                                | Aktiver Lauf                     | Aktion                                                                                                                                                                                            |
+| ---------------------------------------------- | --------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Check-Schaltfläche                             | beliebig                                | keiner                           | Lauf starten                                                                                                                                                                                      |
+| Check-Schaltfläche                             | beliebig                                | aktiv, gleicher oder anderer Tab | Dialog „Prüfung läuft. Soll dies abgebrochen und eine neue Prüfung gestartet werden?" mit „Laufende Prüfung abbrechen und neu starten" (Gefahrenstil), „Laufende Prüfung ansehen" und „Abbrechen" |
+| Neue Auswahl (Kontextmenü, Bildauswahl, Video) | leer                                    | keiner                           | direkt übernehmen                                                                                                                                                                                 |
+| Neue Auswahl                                   | Entwurf, Ergebnis oder laufende Prüfung | –                                | `PendingCapture` anlegen; beim Öffnen Dialog mit „Ersetzen" und „Behalten"                                                                                                                        |
+| Neuer Kontext über das Kontextmenü             | leer                                    | keiner                           | als Kontext übernehmen                                                                                                                                                                            |
+| Neuer Kontext über das Kontextmenü             | nicht leer                              | –                                | `PendingCapture`; Dialog mit „Ersetzen", „Anhängen" und „Behalten"                                                                                                                                |
+| Vorbelegung beim Öffnen                        | leer                                    | –                                | übernehmen                                                                                                                                                                                        |
+| Vorbelegung beim Öffnen                        | nicht leer                              | –                                | nicht übernehmen; Schaltfläche „Auswahl auf der Seite übernehmen"                                                                                                                                 |
+| Zurücksetzen                                   | mit Inhalt                              | keiner                           | Slot leeren, Medien löschen                                                                                                                                                                       |
+| Zurücksetzen                                   | mit Inhalt                              | aktiv in diesem Tab              | Dialog wie beim Start; danach abbrechen und leeren                                                                                                                                                |
 
 „Ersetzen" bricht zuerst einen aktiven Lauf in diesem Tab ab (`CANCELLED`), löscht die alten Medien und übernimmt dann die neue Auswahl. „Behalten" verwirft den `PendingCapture` samt seinen Medien. Läuft die Prüfung in einem anderen Tab, bietet der Dialog zusätzlich „Zum Tab wechseln" an; ohne Bestätigung wird kein Lauf abgebrochen.
+
 ## 8. Capture
 
 ### 8.1 Vorbelegung aus der Seitenauswahl
@@ -336,12 +337,12 @@ Jeder Code hat einen i18n-Schlüssel `error.<code>` in allen fünf Sprachen. `HT
 
 ### 8.2 Kontextmenü und Pending-Captures
 
-| Menü-ID | Kontext | Wirkung |
-| --- | --- | --- |
-| `fact-check-text` | Auswahl | Eingabe ersetzen |
+| Menü-ID                   | Kontext | Wirkung                      |
+| ------------------------- | ------- | ---------------------------- |
+| `fact-check-text`         | Auswahl | Eingabe ersetzen             |
 | `fact-check-text-context` | Auswahl | Kontext setzen oder anhängen |
-| `fact-check-image` | Bild | Bild als Eingabe |
-| `fact-check-video` | Video | Video als Eingabe |
+| `fact-check-image`        | Bild    | Bild als Eingabe             |
+| `fact-check-video`        | Video   | Video als Eingabe            |
 
 - Der Hintergrund entscheidet nach den Konfliktregeln (Abschnitt 7): leerer Slot → direkt anwenden; sonst `PendingCapture` mit `expiresAt` (höchstens 5 Minuten) anlegen und Badge `1` setzen.
 - Danach ruft er `chrome.action.openPopup()` auf. Schlägt das fehl, bleibt der `PendingCapture` bestehen und wird beim nächsten Öffnen mit derselben Bestätigung angeboten. Die alten globalen Schlüssel `pendingContextMenu*` entfallen.
@@ -431,13 +432,13 @@ Bilder und direkte Videodateien gehen als `inlineData` (Base64), YouTube-URLs al
 
 `modelsUrlFor(endpoint)` in `src/lib/run/providers/models.ts` leitet das Verzeichnis ab:
 
-| apiType | Endpunkt-URL endet auf | Verzeichnis | Antwort |
-| --- | --- | --- | --- |
-| `openai` | `/chat/completions` | Basis ohne `/chat/completions` plus `/models` | `data[].id` |
-| `openai` (Ollama) | `/api/chat` | `{Ursprung}/api/tags` | `models[].name` |
-| `anthropic` | beliebig | `{Ursprung}/v1/models` | `data[].id`, erste Seite |
-| `gemini` | beliebig | `{Ursprung}/v1beta/models` | `models[]` mit `generateContent`, Name ohne `models/` |
-| `openai` (lokale Server) | `/v1/chat/completions` | `{Ursprung}/v1/models` | `data[].id` |
+| apiType                  | Endpunkt-URL endet auf | Verzeichnis                                   | Antwort                                               |
+| ------------------------ | ---------------------- | --------------------------------------------- | ----------------------------------------------------- |
+| `openai`                 | `/chat/completions`    | Basis ohne `/chat/completions` plus `/models` | `data[].id`                                           |
+| `openai` (Ollama)        | `/api/chat`            | `{Ursprung}/api/tags`                         | `models[].name`                                       |
+| `anthropic`              | beliebig               | `{Ursprung}/v1/models`                        | `data[].id`, erste Seite                              |
+| `gemini`                 | beliebig               | `{Ursprung}/v1beta/models`                    | `models[]` mit `generateContent`, Name ohne `models/` |
+| `openai` (lokale Server) | `/v1/chat/completions` | `{Ursprung}/v1/models`                        | `data[].id`                                           |
 
 - `endpoint.modelsUrl` überschreibt die Ableitung. Es muss denselben Ursprung wie `endpoint.url` haben, sonst `ORIGIN_MISMATCH` ohne Anfrage.
 - Cache: `endpoint.models` gilt 24 Stunden; „Aktualisieren" lädt immer neu.
@@ -460,20 +461,20 @@ Bilder und direkte Videodateien gehen als `inlineData` (Base64), YouTube-URLs al
 
 ## 11. Randfälle, Fehler und Datenschutz
 
-| Fall | Verhalten |
-| --- | --- |
-| Popup während des Laufs geschlossen | Lauf läuft im Hintergrund weiter; Fortschritt und Ergebnis sind im Popup und im Einstellungs-Tab sichtbar |
-| Worker stirbt während des Laufs | Lauf wird beim nächsten Start `INTERRUPTED`; Teiltext bleibt erhalten und wird als unvollständig markiert; kein automatischer Neuversuch |
-| Tab geschlossen | Entwurf, Ergebnis und Medien werden gelöscht (`chrome.tabs.onRemoved`); ein aktiver Lauf wird `CANCELLED` |
-| Browser neu gestartet | Session ist leer, Einstellungen bleiben; das Popup belegt beim Öffnen wieder vor |
-| Privates Fenster in Firefox | eigener Session- und IndexedDB-Kontext |
-| 401 oder 403 | klare Meldung zum Schlüssel |
-| 429 | Hinweis auf Ratenlimit, kein Neuversuch |
-| Netzwerk oder CORS | Hinweis für lokale Anbieter (`OLLAMA_ORIGINS`), sonst allgemeine Meldung |
-| Bild fremder Herkunft mit verschmutztem Canvas | der Hintergrund lädt und skaliert selbst; schlägt auch das fehl, erscheint `IMAGE_UNAVAILABLE` |
-| Endpunkt fällt während des Laufs aus | Teiltext bleibt und wird als unvollständig markiert |
-| `PendingCapture` läuft ab | wird beim nächsten Start oder Öffnen stillschweigend mit seinen Medien entfernt |
-| Popup als Tab geöffnet (Tests, Einstellungs-Tab) | `?tabId=<id>` im Query-String wählt den Ziel-Tab; ohne Parameter gilt der aktive Tab |
+| Fall                                             | Verhalten                                                                                                                                |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Popup während des Laufs geschlossen              | Lauf läuft im Hintergrund weiter; Fortschritt und Ergebnis sind im Popup und im Einstellungs-Tab sichtbar                                |
+| Worker stirbt während des Laufs                  | Lauf wird beim nächsten Start `INTERRUPTED`; Teiltext bleibt erhalten und wird als unvollständig markiert; kein automatischer Neuversuch |
+| Tab geschlossen                                  | Entwurf, Ergebnis und Medien werden gelöscht (`chrome.tabs.onRemoved`); ein aktiver Lauf wird `CANCELLED`                                |
+| Browser neu gestartet                            | Session ist leer, Einstellungen bleiben; das Popup belegt beim Öffnen wieder vor                                                         |
+| Privates Fenster in Firefox                      | eigener Session- und IndexedDB-Kontext                                                                                                   |
+| 401 oder 403                                     | klare Meldung zum Schlüssel                                                                                                              |
+| 429                                              | Hinweis auf Ratenlimit, kein Neuversuch                                                                                                  |
+| Netzwerk oder CORS                               | Hinweis für lokale Anbieter (`OLLAMA_ORIGINS`), sonst allgemeine Meldung                                                                 |
+| Bild fremder Herkunft mit verschmutztem Canvas   | der Hintergrund lädt und skaliert selbst; schlägt auch das fehl, erscheint `IMAGE_UNAVAILABLE`                                           |
+| Endpunkt fällt während des Laufs aus             | Teiltext bleibt und wird als unvollständig markiert                                                                                      |
+| `PendingCapture` läuft ab                        | wird beim nächsten Start oder Öffnen stillschweigend mit seinen Medien entfernt                                                          |
+| Popup als Tab geöffnet (Tests, Einstellungs-Tab) | `?tabId=<id>` im Query-String wählt den Ziel-Tab; ohne Parameter gilt der aktive Tab                                                     |
 
 Schlüssel liegen unverschlüsselt in `chrome.storage.local`. Der Einstellungs-Tab weist darauf hin; die Doku nennt die Grenzen. Inhalte und Schlüssel werden nicht protokolliert und nicht an Dritte gesendet.
 

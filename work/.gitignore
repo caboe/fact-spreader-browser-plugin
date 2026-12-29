@@ -75,3 +75,6 @@ test-results/.last-run.json
 conductor/
 
 source-firefox-*.zip
+
+# Use bun only (bun.lockb is committed)
+package-lock.json

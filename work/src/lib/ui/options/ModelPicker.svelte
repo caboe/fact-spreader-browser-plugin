@@ -2,7 +2,11 @@
 	import type { ModelList } from '../../model/types'
 	import { t } from '../i18n'
 
-	let { models, model, onpick }: { models: ModelList | null; model: string; onpick: (id: string) => void } = $props()
+	let {
+		models,
+		model,
+		onpick,
+	}: { models: ModelList | null; model: string; onpick: (id: string) => void } = $props()
 </script>
 
 {#if models && models.list.length > 0}
@@ -24,5 +28,7 @@
 {/if}
 
 <style>
-	.fs-model-picker { margin-top: 8px; }
+	.fs-model-picker {
+		margin-top: 8px;
+	}
 </style>

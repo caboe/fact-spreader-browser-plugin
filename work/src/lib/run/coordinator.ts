@@ -59,10 +59,6 @@ export interface CoordinatorOptions {
 
 export type Ok<T = Record<string, unknown>> = ({ ok: true } & T) | ApiError
 
-function ok<T>(value: T): Ok<T> & { ok: true } {
-	return { ok: true, ...value }
-}
-
 function fail(code: ErrorCode, detail?: string): ApiError {
 	return detail === undefined ? { ok: false, code } : { ok: false, code, detail }
 }
@@ -679,17 +675,17 @@ export class Coordinator {
 					contexts.push(
 						'ADDITIONAL CONTEXT FROM KNOWLEDGE GRAPH (' + endpoint.title + '):\n' + text,
 					)
-				else warnings.push('RAG ' + endpoint.title + ': leere Antwort')
+				else warnings.push(t('rag.warningEmpty', { title: endpoint.title }))
 			} catch (error) {
 				// User cancellation must not be swallowed as a "RAG unreachable" warning.
 				if (runSignal.aborted) throw error
-				warnings.push('RAG ' + endpoint.title + ': nicht erreichbar')
+				warnings.push(t('rag.warningUnreachable', { title: endpoint.title }))
 			}
 		}
 		return { context: contexts.join('\n\n'), warnings }
 	}
 
-	async cancelRun(runId: string): Promise<Ok<{}> | ApiError> {
+	async cancelRun(runId: string): Promise<{ ok: true } | ApiError> {
 		const current = this.current
 		if (!current || current.runId !== runId) return fail('RUN_NOT_FOUND')
 		current.controller.abort()
@@ -697,7 +693,7 @@ export class Coordinator {
 		return { ok: true }
 	}
 
-	async resetDraft(tabId: number): Promise<Ok<{}> | ApiError> {
+	async resetDraft(tabId: number): Promise<{ ok: true } | ApiError> {
 		const active = this.current
 		if (active && active.tabId === tabId) {
 			active.controller.abort()
@@ -786,7 +782,7 @@ export class Coordinator {
 		}
 	}
 
-	async setResultSeen(tabId: number, runId: string): Promise<Ok<{}> | ApiError> {
+	async setResultSeen(tabId: number, runId: string): Promise<{ ok: true } | ApiError> {
 		const draft = this.deps.session.getDraft(tabId)
 		if (!draft?.result || draft.result.runId !== runId) return fail('RESULT_NOT_FOUND')
 		await this.deps.session.setDraft(tabId, {
@@ -798,7 +794,7 @@ export class Coordinator {
 		return { ok: true }
 	}
 
-	async saveSettings(key: LocalKey, value: unknown): Promise<Ok<{}> | ApiError> {
+	async saveSettings(key: LocalKey, value: unknown): Promise<{ ok: true } | ApiError> {
 		const result = await writeSettingsKey(this.deps.local, key, value)
 		if (!result.ok) return fail('STORAGE_ERROR', result.detail)
 		this.change()
@@ -1103,6 +1099,16 @@ export class Coordinator {
 
 	hasActiveRun(): boolean {
 		return this.current !== null
+	}
+
+	/** Aborts and clears any active run timer; used by tests and worker teardown. */
+	dispose(): void {
+		const current = this.current
+		if (!current) return
+		current.controller.abort()
+		if (current.heartbeatTimer) clearInterval(current.heartbeatTimer)
+		current.heartbeatTimer = null
+		if (this.current === current) this.current = null
 	}
 }
 

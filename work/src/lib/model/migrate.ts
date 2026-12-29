@@ -100,9 +100,7 @@ export function buildMigration(
 		if (!idByTitle.has(endpoint.title)) idByTitle.set(endpoint.title, endpoint.id)
 	}
 
-	const selectedTitle = isRecord(oldEndpoints.selected)
-		? text(oldEndpoints.selected.title)
-		: ''
+	const selectedTitle = isRecord(oldEndpoints.selected) ? text(oldEndpoints.selected.title) : ''
 	const selectedId = selectedTitle ? (idByTitle.get(selectedTitle) ?? null) : null
 	const lastUsedTitle = text(oldEndpoints.lastUsed)
 	const lastUsedId = lastUsedTitle ? (idByTitle.get(lastUsedTitle) ?? null) : null
@@ -126,7 +124,10 @@ export function buildMigration(
 
 	const unified = asRecord(old('unifiedState'))
 	const selectedRole = text(unified.selectedRole)
-	const knownRoleIds = new Set([...basicRoles.map((role) => role.id), ...custom.map((role) => role.id)])
+	const knownRoleIds = new Set([
+		...basicRoles.map((role) => role.id),
+		...custom.map((role) => role.id),
+	])
 	const roleId = knownRoleIds.has(selectedRole) ? selectedRole : DEFAULT_ROLE_ID
 
 	const oldApiRequest = asRecord(old('apiRequest'))
@@ -202,7 +203,10 @@ export function buildMigration(
  * meta stops the migration before any read of the old data is acted upon.
  * Old keys are never removed; they stay as fallback for the previous version.
  */
-export async function migrate(area: StorageLike, now: number = Date.now()): Promise<MigrationOutcome> {
+export async function migrate(
+	area: StorageLike,
+	now: number = Date.now(),
+): Promise<MigrationOutcome> {
 	const current = await area.get(KEYS.meta)
 	const existing = current[KEYS.meta]
 	if (isFsMeta(existing) && existing.schemaVersion >= SCHEMA_VERSION) {

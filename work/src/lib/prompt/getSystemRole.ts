@@ -44,7 +44,9 @@ export function assembleSystemPrompt(
 	now: Date = new Date(),
 ): string {
 	let prompt =
-		template.replace(/{roleStyle}/g, roleStyle).replace(/{wordCount}/g, String(wordCount)) +
+		template
+			.replace(/{roleStyle}/g, () => roleStyle)
+			.replace(/{wordCount}/g, () => String(wordCount)) +
 		'\n\nCurrent date: ' +
 		formatLocalDate(now) +
 		" (today's date; treat dates before this as past and dates after this as future)."

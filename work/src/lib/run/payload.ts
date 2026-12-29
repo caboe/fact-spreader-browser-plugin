@@ -1,4 +1,5 @@
 import type { ApiType, Input, RolePlacement, Sampling } from '../model/types'
+import { t } from '../ui/i18n'
 
 export interface MediaPayload {
 	mimeType: string
@@ -7,7 +8,8 @@ export interface MediaPayload {
 }
 
 export type ResolvedPart =
-	{ type: 'text'; text: string } | { type: 'image'; dataUrl: string; mimeType: string }
+	| { type: 'text'; text: string }
+	| { type: 'image'; dataUrl: string; mimeType: string }
 
 export interface PayloadOptions {
 	apiType: ApiType
@@ -262,7 +264,7 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 	const imageText = userText.trim()
 		? userText
 		: images.length > 0 || hasOrdered
-			? 'Bitte prüfe die Aussage im Bild.'
+			? t('prompt.checkImage')
 			: userText
 	const ctxImages = (options.contextImages ?? []).filter(
 		(m): m is MediaPayload & { dataUrl: string } => Boolean(m?.dataUrl),

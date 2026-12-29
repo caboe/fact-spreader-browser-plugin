@@ -8,11 +8,20 @@ const EXT_PATH = path.resolve(process.cwd(), 'dist-chrome')
 
 async function launch(): Promise<BrowserContext> {
 	const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-e2e-'))
-	return chromium.launchPersistentContext(userDataDir, {
+	const context = await chromium.launchPersistentContext(userDataDir, {
 		headless: true,
 		channel: 'chromium',
 		args: ['--disable-extensions-except=' + EXT_PATH, '--load-extension=' + EXT_PATH],
 	})
+	const origClose = context.close.bind(context)
+	context.close = async (...args) => {
+		try {
+			return await origClose(...args)
+		} finally {
+			await fs.promises.rm(userDataDir, { recursive: true, force: true }).catch(() => {})
+		}
+	}
+	return context
 }
 
 async function getWorker(context: BrowserContext): Promise<Worker> {
@@ -87,7 +96,9 @@ test('a run lives in the background when the popup closes and the result is show
 		const reopened = await context.newPage()
 		await reopened.goto('chrome-extension://' + extensionId + '/popup.html?tabId=' + tabId)
 		await reopened.waitForSelector('[data-testid="popup-result"]')
-		await expect(reopened.locator('[data-testid="popup-result"]')).toContainText('Das ist die Antwort.')
+		await expect(reopened.locator('[data-testid="popup-result"]')).toContainText(
+			'Das ist die Antwort.',
+		)
 		expect(provider.countRequests('/v1/chat/completions')).toBe(1)
 		await reopened.close()
 		await page.close()

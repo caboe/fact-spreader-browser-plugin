@@ -10,7 +10,7 @@ Dieses Dokument fasst den heutigen Code zusammen, damit der Plan auch nach einem
 - `public/popup.html` lädt `popup.css` und `popup.js` und trägt `data-theme="rocket"` am Body. `src/popup.ts` ist ein unbenutzter Altbestand.
 - Manifeste: `permissions` = storage, activeTab, clipboardWrite, contextMenus; `host_permissions` = `<all_urls>`; `action.default_popup` = `popup.html`; Icons `favicon-16.png`, `favicon-48.png`, `favicon-128.png`; Content-Script `content.js` auf `<all_urls>`. Chrome nutzt `background.service_worker` (`background.js`, `type: module`), Firefox `background.scripts` mit `browser_specific_settings.gecko` (ID `fact-check-extension@example.com`, `strict_min_version` 142.0, `data_collection_permissions.required` = websiteContent). Es gibt weder `options_ui` noch `options_page`.
 - Nicht committet und vom Plan nicht angefasst: `public/manifest.json`, `public/manifest.firefox.json`, `src/lib/util/role.svelte.ts`. Vor der Umsetzung mit `git diff` sichten.
- - Nicht committet: `public/manifest.json`, `public/manifest.firefox.json`, `src/lib/util/role.svelte.ts`. Die Änderungen bleiben erhalten (Manifeste auf `5.0.1`, weichere Wortzahlvorgabe) und werden in v2 nicht zurückgenommen; mit `git diff` sichten.
+- Nicht committet: `public/manifest.json`, `public/manifest.firefox.json`, `src/lib/util/role.svelte.ts`. Die Änderungen bleiben erhalten (Manifeste auf `5.0.1`, weichere Wortzahlvorgabe) und werden in v2 nicht zurückgenommen; mit `git diff` sichten.
 
 ## 2. Prozesse
 
@@ -45,18 +45,18 @@ Dieses Dokument fasst den heutigen Code zusammen, damit der Plan auch nach einem
 
 Alle dauerhaften Werte liegen als JSON-Zeichenkette je Schlüssel in `chrome.storage.local` (außerhalb der Erweiterung `window.localStorage`). `PersistState` liest den Schlüssel beim Start, wirft bei `null` den Fehler `Value is not initialized`, stellt ein `ready`-Versprechen bereit und serialisiert Änderungen in einem `$effect.root`. Es gibt keinen Abgleich über `chrome.storage.onChanged`. Bei einem JSON-Fehler wird der Schlüssel gelöscht.
 
-| Schlüssel | Modul | Wert | Anmerkung |
-| --- | --- | --- | --- |
-| `unifiedState` | `src/lib/util/unifiedStorage.svelte.ts` | `selectedRole`, `hasSeenIntroduction`, `selectedContent`, `result`, `reasoning`, `contextEnabled`, `contextText`, `selectedRagEndpoints`, `useRag` | `selectedRole` ist `basicRoles[0].id` (satirist), `useRag` ist `true` |
-| `endpoints` | `src/lib/state/endpoints.svelte.ts` | `selected`, `list`, `lastUsed` | Identität eines Endpunkts ist `title` |
-| `apiRequest` | `src/lib/state/apiRequest.svelte.ts` | `range` 50, `state`, `rolePlacement` system, `showAiHint` true | `state` ist der Laufzustand |
-| `popupState` | `src/popupState.svelte.ts` | `CONFIG`, `DEFAULT`, `ROLE_CONFIG` oder `RAG_CONFIG` | Standard `DEFAULT` |
-| `modelParams` | `src/lib/state/modelParams.svelte.ts` | `temperature`, `top_p`, `frequency_penalty`, `presence_penalty`, je `value` und `enabled` | 0.9, 0.93, 0.5, 0.4; alle aktiv |
-| `customRoles` | `src/lib/util/customRoles.svelte.ts` | `customRoles: Role[]` | Migration `name` nach `id` |
-| `ragEndpoints` | `src/lib/state/ragEndpoints.svelte.ts` | `list: RagEndpoint[]` | Identität ist `title` |
-| `factCheckExtensionTheme` | `src/lib/state/theme.svelte.ts` | `light` oder `dark` | Anfangswert aus `prefers-color-scheme`; schaltet die Klasse `dark` |
-| `hasSeenIntroduction` | `src/lib/components/Popup.svelte` | `boolean` | zweite Kopie neben `unifiedState.hasSeenIntroduction` |
-| `pendingContextMenuImage`, `pendingContextMenuText`, `pendingContextMenuContext` | `src/background.ts` | Bild-URL beziehungsweise Text | `chrome.storage.session` mit Fallback `local`; global statt pro Tab |
+| Schlüssel                                                                        | Modul                                   | Wert                                                                                                                                               | Anmerkung                                                             |
+| -------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `unifiedState`                                                                   | `src/lib/util/unifiedStorage.svelte.ts` | `selectedRole`, `hasSeenIntroduction`, `selectedContent`, `result`, `reasoning`, `contextEnabled`, `contextText`, `selectedRagEndpoints`, `useRag` | `selectedRole` ist `basicRoles[0].id` (satirist), `useRag` ist `true` |
+| `endpoints`                                                                      | `src/lib/state/endpoints.svelte.ts`     | `selected`, `list`, `lastUsed`                                                                                                                     | Identität eines Endpunkts ist `title`                                 |
+| `apiRequest`                                                                     | `src/lib/state/apiRequest.svelte.ts`    | `range` 50, `state`, `rolePlacement` system, `showAiHint` true                                                                                     | `state` ist der Laufzustand                                           |
+| `popupState`                                                                     | `src/popupState.svelte.ts`              | `CONFIG`, `DEFAULT`, `ROLE_CONFIG` oder `RAG_CONFIG`                                                                                               | Standard `DEFAULT`                                                    |
+| `modelParams`                                                                    | `src/lib/state/modelParams.svelte.ts`   | `temperature`, `top_p`, `frequency_penalty`, `presence_penalty`, je `value` und `enabled`                                                          | 0.9, 0.93, 0.5, 0.4; alle aktiv                                       |
+| `customRoles`                                                                    | `src/lib/util/customRoles.svelte.ts`    | `customRoles: Role[]`                                                                                                                              | Migration `name` nach `id`                                            |
+| `ragEndpoints`                                                                   | `src/lib/state/ragEndpoints.svelte.ts`  | `list: RagEndpoint[]`                                                                                                                              | Identität ist `title`                                                 |
+| `factCheckExtensionTheme`                                                        | `src/lib/state/theme.svelte.ts`         | `light` oder `dark`                                                                                                                                | Anfangswert aus `prefers-color-scheme`; schaltet die Klasse `dark`    |
+| `hasSeenIntroduction`                                                            | `src/lib/components/Popup.svelte`       | `boolean`                                                                                                                                          | zweite Kopie neben `unifiedState.hasSeenIntroduction`                 |
+| `pendingContextMenuImage`, `pendingContextMenuText`, `pendingContextMenuContext` | `src/background.ts`                     | Bild-URL beziehungsweise Text                                                                                                                      | `chrome.storage.session` mit Fallback `local`; global statt pro Tab   |
 
 ## 4. Typen
 
@@ -108,37 +108,37 @@ Alle dauerhaften Werte liegen als JSON-Zeichenkette je Schlüssel in `chrome.sto
 
 ## 10. Test-IDs
 
-| Komponente | IDs |
-| --- | --- |
-| `FactCheck.svelte` | `fact-check-btn` |
-| `steps/Selected.svelte` | `selected-text-input` (zweimal), `response-result-textarea` (Kontext) |
-| `steps/Connection.svelte` | `connection-accordion-toggle`, `endpoint-selector`, `advanced-toggle`, `role-config-btn`, `role-selector`, `rag-config-btn` |
-| `steps/Response.svelte` | `response-copy-btn` |
-| `Introduction.svelte` | `intro-lets-go-btn` |
-| `Config.svelte` | `config-new-endpoint-btn` |
-| `AddEndpointForm.svelte` | `endpoint-title-input`, `endpoint-url-input`, `endpoint-model-input`, `endpoint-apikey-input`, `endpoint-add-btn` |
-| `RoleConfig.svelte` | `role-config-close-btn`, `role-add-btn`, `role-name-input`, `role-description-input`, `role-save-btn`, `role-cancel-btn` |
-| `RagEndpointList.svelte` | `rag-endpoint-add-btn` |
+| Komponente                   | IDs                                                                                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `FactCheck.svelte`           | `fact-check-btn`                                                                                                                       |
+| `steps/Selected.svelte`      | `selected-text-input` (zweimal), `response-result-textarea` (Kontext)                                                                  |
+| `steps/Connection.svelte`    | `connection-accordion-toggle`, `endpoint-selector`, `advanced-toggle`, `role-config-btn`, `role-selector`, `rag-config-btn`            |
+| `steps/Response.svelte`      | `response-copy-btn`                                                                                                                    |
+| `Introduction.svelte`        | `intro-lets-go-btn`                                                                                                                    |
+| `Config.svelte`              | `config-new-endpoint-btn`                                                                                                              |
+| `AddEndpointForm.svelte`     | `endpoint-title-input`, `endpoint-url-input`, `endpoint-model-input`, `endpoint-apikey-input`, `endpoint-add-btn`                      |
+| `RoleConfig.svelte`          | `role-config-close-btn`, `role-add-btn`, `role-name-input`, `role-description-input`, `role-save-btn`, `role-cancel-btn`               |
+| `RagEndpointList.svelte`     | `rag-endpoint-add-btn`                                                                                                                 |
 | `EditRagEndpointForm.svelte` | `rag-endpoint-title-input`, `rag-endpoint-url-input`, `rag-endpoint-apikey-input`, `rag-endpoint-error-msg`, `rag-endpoint-submit-btn` |
 
 ## 11. Schwächen, die v2 behebt
 
-| Befund | Fundstelle | Wirkung in v2 |
-| --- | --- | --- |
-| Prüfung läuft im Popup und endet beim Schließen | `checkFact.svelte.ts`, `FactCheck.svelte` | Läufe im Hintergrundprozess, Popup ist nur Ansicht |
-| Ein neuer Auftrag bricht den alten still ab | `currentAbortController` | Bestätigungsdialog und sichtbarer Abbruch |
-| Seitenauswahl wird nicht vorbelegt | `Selected.svelte` Zeile 98, `content.ts` | Auswahl wird beim Öffnen gelesen und vorbelegt |
-| Konfiguration liegt im Popup | `popupState`, `Config`, `RoleConfig`, `RagConfig` | Einstellungs-Tab |
-| `popupState` wird bei jeder Listenänderung hart zurückgesetzt | `Popup.svelte` Zeile 19 bis 21 | entfällt mit dem Popup-Umbau |
-| Zwei Kopien von `hasSeenIntroduction` | `Popup.svelte`, `unifiedStorage` | ein Feld in `fs:ui` |
-| Endpunkt-Identität ist der Titel | `endpoints.svelte.ts` | stabile `id` |
-| Modell ist Freitext | `AddEndpointForm.svelte` | Modellabruf mit manueller Eingabe |
-| Kein Video | `TSelectedContent.ts`, `content.ts` | Video-Eingabe über Gemini |
-| System-Prompt und Rollentexte nicht bearbeitbar | `role.svelte.ts` | Rollen- und Prompt-Editor mit Zurücksetzen |
-| RAG-Fehler verschwinden in der Konsole | `checkFact.svelte.ts` | Warnung im Ergebnis |
-| Jeder Chunk schreibt in den Dauerspeicher | `handleStreamResponse.svelte.ts` | gedrosselte Schreibvorgänge in die Session |
-| Bildauflösung 512 px | `imageProcessing.ts` | 1600 px |
-| Viele Texte sind fest verdrahtet | siehe Abschnitt 7 | Schlüssel in fünf Sprachen |
-| Sprache uneinheitlich | `L.svelte.ts`, `background.ts` | einheitlich `chrome.i18n.getUILanguage()` |
-| Dark Mode über Theme-Schlüssel | `theme.svelte.ts` | entfällt, nur Light |
-| Tests hängen an echtem Schlüssel und veralteten Selektoren | `tests/` | Fake-Provider und neue Test-IDs |
+| Befund                                                        | Fundstelle                                        | Wirkung in v2                                      |
+| ------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------- |
+| Prüfung läuft im Popup und endet beim Schließen               | `checkFact.svelte.ts`, `FactCheck.svelte`         | Läufe im Hintergrundprozess, Popup ist nur Ansicht |
+| Ein neuer Auftrag bricht den alten still ab                   | `currentAbortController`                          | Bestätigungsdialog und sichtbarer Abbruch          |
+| Seitenauswahl wird nicht vorbelegt                            | `Selected.svelte` Zeile 98, `content.ts`          | Auswahl wird beim Öffnen gelesen und vorbelegt     |
+| Konfiguration liegt im Popup                                  | `popupState`, `Config`, `RoleConfig`, `RagConfig` | Einstellungs-Tab                                   |
+| `popupState` wird bei jeder Listenänderung hart zurückgesetzt | `Popup.svelte` Zeile 19 bis 21                    | entfällt mit dem Popup-Umbau                       |
+| Zwei Kopien von `hasSeenIntroduction`                         | `Popup.svelte`, `unifiedStorage`                  | ein Feld in `fs:ui`                                |
+| Endpunkt-Identität ist der Titel                              | `endpoints.svelte.ts`                             | stabile `id`                                       |
+| Modell ist Freitext                                           | `AddEndpointForm.svelte`                          | Modellabruf mit manueller Eingabe                  |
+| Kein Video                                                    | `TSelectedContent.ts`, `content.ts`               | Video-Eingabe über Gemini                          |
+| System-Prompt und Rollentexte nicht bearbeitbar               | `role.svelte.ts`                                  | Rollen- und Prompt-Editor mit Zurücksetzen         |
+| RAG-Fehler verschwinden in der Konsole                        | `checkFact.svelte.ts`                             | Warnung im Ergebnis                                |
+| Jeder Chunk schreibt in den Dauerspeicher                     | `handleStreamResponse.svelte.ts`                  | gedrosselte Schreibvorgänge in die Session         |
+| Bildauflösung 512 px                                          | `imageProcessing.ts`                              | 1600 px                                            |
+| Viele Texte sind fest verdrahtet                              | siehe Abschnitt 7                                 | Schlüssel in fünf Sprachen                         |
+| Sprache uneinheitlich                                         | `L.svelte.ts`, `background.ts`                    | einheitlich `chrome.i18n.getUILanguage()`          |
+| Dark Mode über Theme-Schlüssel                                | `theme.svelte.ts`                                 | entfällt, nur Light                                |
+| Tests hängen an echtem Schlüssel und veralteten Selektoren    | `tests/`                                          | Fake-Provider und neue Test-IDs                    |

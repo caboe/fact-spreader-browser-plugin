@@ -15,11 +15,17 @@ test.describe('phase 2: provider pipeline against the fake provider', () => {
 			const endpoint = h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions' })
 			await h.saveEndpoint(popup, endpoint)
 
-			const first = (await h.send(popup, { type: 'listModels', endpointDraft: endpoint })) as Record<string, unknown>
+			const first = (await h.send(popup, {
+				type: 'listModels',
+				endpointDraft: endpoint,
+			})) as Record<string, unknown>
 			expect(first).toMatchObject({ ok: true, models: ['fake-model', 'fake-model-2'] })
 			expect(provider.countRequests('/v1/models')).toBe(1)
 
-			const cached = (await h.send(popup, { type: 'listModels', endpointDraft: endpoint })) as Record<string, unknown>
+			const cached = (await h.send(popup, {
+				type: 'listModels',
+				endpointDraft: endpoint,
+			})) as Record<string, unknown>
 			expect(cached.ok).toBe(true)
 			expect(provider.countRequests('/v1/models')).toBe(1)
 
@@ -40,13 +46,19 @@ test.describe('phase 2: provider pipeline against the fake provider', () => {
 				[500, 'BAD_RESPONSE'],
 			] as const) {
 				provider.failStatus = status
-				const result = (await h.send(popup, { type: 'listModels', endpointDraft: other })) as Record<string, unknown>
+				const result = (await h.send(popup, {
+					type: 'listModels',
+					endpointDraft: other,
+				})) as Record<string, unknown>
 				expect(result).toMatchObject({ ok: false, code })
 			}
 			provider.failStatus = null
 
 			provider.routes.set('/v1/models', (_req, res) => provider.json(res, 200, { data: [] }))
-			const empty = (await h.send(popup, { type: 'listModels', endpointDraft: other })) as Record<string, unknown>
+			const empty = (await h.send(popup, { type: 'listModels', endpointDraft: other })) as Record<
+				string,
+				unknown
+			>
 			expect(empty).toMatchObject({ ok: false, code: 'EMPTY_LIST' })
 		} finally {
 			await context.close()
@@ -72,13 +84,20 @@ test.describe('phase 2: provider pipeline against the fake provider', () => {
 				model: 'claude-x',
 			})
 			await h.saveEndpoint(popup, anthropic)
-			await h.send(popup, { type: 'updateDraft', tabId, patch: { input: { kind: 'text', text: 'Prüfe das', source: 'typed', edited: true } } })
+			await h.send(popup, {
+				type: 'updateDraft',
+				tabId,
+				patch: { input: { kind: 'text', text: 'Prüfe das', source: 'typed', edited: true } },
+			})
 			await h.send(popup, { type: 'startRun', tabId })
 			const anthropicRun = await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
 			expect(anthropicRun.state).toBe('FINISHED')
 			expect(JSON.stringify(anthropicRun.result)).toContain('Anthropic antwortet.')
 
-			const tested = (await h.send(popup, { type: 'testEndpoint', endpointDraft: anthropic })) as Record<string, unknown>
+			const tested = (await h.send(popup, {
+				type: 'testEndpoint',
+				endpointDraft: anthropic,
+			})) as Record<string, unknown>
 			expect(tested).toMatchObject({ ok: true, model: 'claude-x' })
 
 			const gemini = h.makeEndpoint({
@@ -94,7 +113,9 @@ test.describe('phase 2: provider pipeline against the fake provider', () => {
 			const geminiRun = await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
 			expect(geminiRun.state).toBe('FINISHED')
 			expect(JSON.stringify(geminiRun.result)).toContain('Gemini antwortet.')
-			const geminiCalls = provider.requests.filter((r) => r.url.startsWith('/v1beta/models/gemini-fake'))
+			const geminiCalls = provider.requests.filter((r) =>
+				r.url.startsWith('/v1beta/models/gemini-fake'),
+			)
 			expect(geminiCalls.length).toBeGreaterThan(0)
 			const body = JSON.parse(geminiCalls[0].body)
 			expect(body.systemInstruction.parts[0].text).toContain('Fact-Checking Expert')
@@ -117,10 +138,23 @@ test.describe('phase 2: provider pipeline against the fake provider', () => {
 			const endpoint = h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions' })
 			await h.saveEndpoint(popup, endpoint)
 			await h.saveRag(popup, {
-				list: [{ id: 'r1', title: 'RAG', url: provider.baseUrl + '/rag/query', apiKey: '', mode: 'hybrid', top_k: 4 }],
+				list: [
+					{
+						id: 'r1',
+						title: 'RAG',
+						url: provider.baseUrl + '/rag/query',
+						apiKey: '',
+						mode: 'hybrid',
+						top_k: 4,
+					},
+				],
 			})
 			await h.saveDefaults(popup, { useRag: true, ragEndpointIds: ['r1'] })
-			await h.send(popup, { type: 'updateDraft', tabId, patch: { input: { kind: 'text', text: 'Welche Erde?', source: 'typed', edited: true } } })
+			await h.send(popup, {
+				type: 'updateDraft',
+				tabId,
+				patch: { input: { kind: 'text', text: 'Welche Erde?', source: 'typed', edited: true } },
+			})
 			await h.send(popup, { type: 'startRun', tabId })
 			const withRag = await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
 			expect(withRag.state).toBe('FINISHED')
@@ -131,7 +165,16 @@ test.describe('phase 2: provider pipeline against the fake provider', () => {
 			expect((withRag.result as { warnings: string[] }).warnings).toEqual([])
 
 			await h.saveRag(popup, {
-				list: [{ id: 'r1', title: 'RAG', url: provider.baseUrl + '/rag/missing', apiKey: '', mode: 'hybrid', top_k: 4 }],
+				list: [
+					{
+						id: 'r1',
+						title: 'RAG',
+						url: provider.baseUrl + '/rag/missing',
+						apiKey: '',
+						mode: 'hybrid',
+						top_k: 4,
+					},
+				],
 			})
 			await h.send(popup, { type: 'startRun', tabId })
 			const withWarning = await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])

@@ -14,16 +14,16 @@ Your persona is an objective Research Analyst. Your tone must be clinical, acade
 [REQUIRED RESPONSE FORMAT - EXAMPLE]
 Input: "We are not heading toward a climate catastrophe. That is fear-mongering."
 Output:
-### Abstract of the Claim
+Abstract of the Claim
 The assertion that climate risks are exaggerated contradicts global scientific consensus and is classified as False.
 
-### Evidence Review
+Evidence Review
 Longitudinal data from NASA and the IPCC indicates a clear correlation between anthropogenic emissions and rising temperatures.
 
-### Socio-Economic Context
+Socio-Economic Context
 The terminology "fear-mongering" is frequently employed in political discourse to delay regulation, often aligning with industrial interests in the fossil fuel sector.
 
-### Conclusion
+Conclusion
 The hypothesis is not supported by data.`,
 }
 

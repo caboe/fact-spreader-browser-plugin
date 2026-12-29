@@ -156,3 +156,32 @@ describe('stream parser', () => {
 		expect(stop.completed).toBe(true)
 	})
 })
+
+describe('byte-level chunk boundaries', () => {
+	it('parses identical output when split at every byte boundary (UTF-8 multi-byte + CRLF)', async () => {
+		const full =
+			'data: {"choices":[{"delta":{"content":"Äpfel, Öl und € 🌍"}}]}\r\n\r\n' +
+			'data: {"choices":[{"delta":{"reasoning":"Gründe: hübsch"}}]}\r\n\r\n' +
+			'data: [DONE]\r\n\r\n'
+		const bytes = new TextEncoder().encode(full)
+		for (let size = 1; size <= 19; size++) {
+			const chunks: Uint8Array[] = []
+			for (let i = 0; i < bytes.length; i += size) chunks.push(bytes.slice(i, i + size))
+			const body = new ReadableStream<Uint8Array>({
+				start(c) {
+					for (const ch of chunks) c.enqueue(ch)
+					c.close()
+				},
+			})
+			let text = ''
+			let reasoning = ''
+			const summary = await readStream(body, 'openai', (d) => {
+				text += d.text ?? ''
+				reasoning += d.reasoning ?? ''
+			})
+			expect(text, 'chunk size ' + size).toBe('Äpfel, Öl und € 🌍')
+			expect(reasoning, 'chunk size ' + size).toBe('Gründe: hübsch')
+			expect(summary.completed).toBe(true)
+		}
+	})
+})

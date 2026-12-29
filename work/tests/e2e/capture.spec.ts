@@ -4,6 +4,7 @@ import * as h from './helpers'
 
 type DraftInfo = {
 	input?: { kind?: string; text?: string; mediaId?: string; mediaIds?: string[] }
+	manualText?: string
 	context?: { enabled?: boolean; text?: string; mediaIds?: string[] }
 	result?: { state?: string; runId?: string; text?: string }
 } | null
@@ -135,12 +136,12 @@ test('page selection containing both text and an image is combined, and manual t
 		await expect(popup.locator('[data-testid="popup-media-preview"] img')).toBeVisible()
 		await expect(popup.locator('[data-testid="popup-input"]')).not.toBeVisible()
 
-		// Proper switch element flanked by Selection and Own TextInput labels.
+		// Proper switch element flanked by Selection and Own text labels.
 		const modeSwitch = popup.locator('[data-testid="popup-mode-toggle"]')
 		await expect(modeSwitch).toHaveAttribute('role', 'switch')
 		await expect(modeSwitch).toHaveAttribute('aria-checked', 'false')
 		await expect(popup.locator('[data-testid="popup-mode-page"]')).toHaveText('Selection')
-		await expect(popup.locator('[data-testid="popup-mode-manual"]')).toHaveText('Own TextInput')
+		await expect(popup.locator('[data-testid="popup-mode-manual"]')).toHaveText('Own text')
 		await modeSwitch.click()
 		await expect(modeSwitch).toHaveAttribute('aria-checked', 'true')
 		await expect(popup.locator('[data-testid="popup-input"]')).toBeVisible()
@@ -205,8 +206,16 @@ test('region picking grabs the common parent on drag, the element itself on clic
 		await expect(popup.locator('[data-testid="popup-regionpick-btn"]')).toHaveCount(0)
 		await h.send(popup, { type: 'startRegionPick', tabId })
 
-		// Escape cancels without touching the draft.
+		// Escape leaves pick mode and a subsequent drag does not alter the draft.
+		await expect(page.locator('html.fs-content-region-picking')).toHaveCount(1)
 		await page.keyboard.press('Escape')
+		await expect(page.locator('html.fs-content-region-picking')).toHaveCount(0)
+		const claimBox0 = (await page.locator('#claim').boundingBox())!
+		await page.mouse.move(claimBox0.x + 3, claimBox0.y + 3)
+		await page.mouse.down()
+		await page.mouse.move(claimBox0.x + 45, claimBox0.y + 8, { steps: 3 })
+		await page.mouse.up()
+		await page.waitForTimeout(100)
 		expect(await draftOf(worker, tabId)).toBeNull()
 
 		// Drag from #claim to #pic -> common parent <body> captures text + image.
@@ -557,7 +566,7 @@ test('manual edit of a text selection never overwrites the page selection, and d
 		await expect(popup.locator('[data-testid="popup-page-text"]')).toContainText(
 			'Die Erde ist rund.',
 		)
-		expect((await draftOf(worker, tabId))?.input.text).toBe('Die Erde ist rund.')
+		expect((await draftOf(worker, tabId))?.input?.text).toBe('Die Erde ist rund.')
 
 		await popup.click('[data-testid="popup-mode-manual"]')
 		await expect(popup.locator('[data-testid="popup-input"]')).toHaveValue('Manuell verändert')

@@ -47,12 +47,24 @@ describe('prompt assembly', () => {
 
 describe('schema', () => {
 	it('rejects invalid endpoint shapes', async () => {
-		const { isEndpoint, isFsDefaults, clampWordCount, defaultDefaults } =
-			await import('../../src/lib/model/schema')
+		const { isEndpoint, isFsDefaults, clampWordCount, defaultDefaults } = await import(
+			'../../src/lib/model/schema'
+		)
 		expect(isEndpoint({ id: 'x' })).toBe(false)
 		expect(isFsDefaults(defaultDefaults())).toBe(true)
 		expect(isFsDefaults({ roleId: 'x' })).toBe(false)
 		expect(clampWordCount(1)).toBe(3)
 		expect(clampWordCount(9999)).toBe(500)
 	})
+})
+
+it('keeps $&, $$ and backticks in role styles literal without String.replace substitution', () => {
+	const style = `LaTeX $$E=mc^2$$ and literal $& and $\` and $' stay intact`
+	const out = assembleSystemPrompt('{roleStyle} | {wordCount}', style, 42)
+	expect(out.startsWith(style + ' | 42')).toBe(true)
+})
+
+it('built-in role examples do not contradict the plain-text heading rule with ### markdown', async () => {
+	const { basicRoles } = await import('../../src/lib/prompt/roleTemplate')
+	for (const r of basicRoles) expect(r.role).not.toContain('###')
 })

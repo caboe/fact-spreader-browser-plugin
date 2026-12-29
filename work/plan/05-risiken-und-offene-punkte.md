@@ -39,7 +39,7 @@ Dieses Dokument sammelt, was den Plan gefährden kann, was vor der Umsetzung ent
 - **Risiko:** Anbieter haben kein Verzeichnis, ein anderes Format oder ein anderes Feld; Gemini liefert Modelle ohne `generateContent`.
 - **Auswirkung:** Der Abruf schlägt fehl oder zeigt unbrauchbare Einträge.
 - **Gegenmaßnahme:** Die manuelle Eingabe bleibt immer möglich; Herkunftsprüfung vor jedem Aufruf; Fehler als Inline-Meldung; alle elf Vorlagen einmal gegen echte Verzeichnisse prüfen (Abschnitt 4).
- - **Gegenmaßnahme:** Die manuelle Eingabe bleibt immer möglich; Herkunftsprüfung vor jedem Aufruf; Fehler als Inline-Meldung; alle zwölf Vorlagen einmal gegen echte Verzeichnisse prüfen (Abschnitt 4).
+- **Gegenmaßnahme:** Die manuelle Eingabe bleibt immer möglich; Herkunftsprüfung vor jedem Aufruf; Fehler als Inline-Meldung; alle zwölf Vorlagen einmal gegen echte Verzeichnisse prüfen (Abschnitt 4).
 
 ### R7 Schlüssel im Klartext
 
@@ -64,6 +64,7 @@ Dieses Dokument sammelt, was den Plan gefährden kann, was vor der Umsetzung ent
 - **Risiko:** Diese Erweiterung heißt wie der Server-Client im Schwesterprojekt.
 - **Auswirkung:** Verwechslung im Store und bei Nutzern. Doppelte IDs sind ausgeschlossen, gleiche Namen nicht.
 - **Gegenmaßnahme:** Namen, IDs und Store-Eintrag vor Phase 7 klären (Abschnitt 5).
+
 ### R11 Fest verdrahtete Texte
 
 - **Risiko:** Viele Texte stehen hart im Code, teils deutsch, teils englisch („No content selected“, „Error:“, „Add Context“, außerdem die Meldungen des Content-Scripts).
@@ -132,85 +133,86 @@ Dieses Dokument sammelt, was den Plan gefährden kann, was vor der Umsetzung ent
 
 ## 2. Spikes aus Phase 0
 
-| Nr. | Frage | Entscheidungsregel |
-| --- | --- | --- |
-| S1 | Wie übergibt Gemini Videos (`fileData`, `inlineData`, `mimeType`)? | Klappt beides, bleibt es bei der YouTube-URL und bei `inlineData` für direkte Dateien. Scheitert `fileData`, wird YouTube mit Begründung gesperrt; direkte Dateien bleiben. |
-| S2 | Reicht die Obergrenze von 15 MB gegen die Grenze für Inline-Daten? | Liegt die Grenze bei 20 MB oder darunter, wird auf 10 MB gesenkt oder die Files API ergänzt; Abnahmekriterium 6 wird ausdrücklich angepasst. |
-| S3 | Schlüssel als Header `x-goog-api-key` oder als `?key=`? | Header, wenn Streaming mit Header funktioniert; der Query-Parameter bleibt auf Gemini beschränkt und nur als Rückfallebene. |
-| S4 | Übersteht der Service Worker einen Strom von 60 Sekunden mit 20 Sekunden Pause? | Mit Herzschlag alle 20 Sekunden bleibt es dabei; sonst `chrome.alarms` als Rückfallebene. |
-| S5 | Ein Vite-Build mit zwei Eingängen? | Ein Build, wenn `popup.js`, `options.js` und die CSS-Dateien eindeutig bleiben; sonst `vite.options.config.ts`. |
-| S6 | Welche Mindestversionen der Browser gelten? | `minimum_chrome_version` auf die höchste Forderung aus Tailwind v4 und Skript-Build; Skript-Ziele werden angehoben, wenn Funktionen fehlen. |
-| S7 | Wie verhalten sich Sitzung und IndexedDB in Firefox, auch in privaten Fenstern? | Verhalten sie sich wie in Chrome, bleibt es dabei; sonst lokaler Speicher mit Ablaufdatum. |
-| S8 | Öffnet `openOptionsPage()` den Einstellungs-Tab in Firefox? | Funktioniert der Aufruf aus dem Popup, bleibt er; sonst `chrome.tabs.create`. |
-| S9 | Überstehen wurzelrelative Schriftpfade den Build? | Bleiben sie erhalten, bleiben sie; sonst relative URLs. |
-| S10 | Wirkt `--lang` auf `chrome.i18n.getUILanguage()`? | Wirkt es, wechseln die E2E-Tests darauf; sonst wird die Sprache in den Tests über einen eingesetzten Wert geprüft. |
+| Nr. | Frage                                                                           | Entscheidungsregel                                                                                                                                                          |
+| --- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | Wie übergibt Gemini Videos (`fileData`, `inlineData`, `mimeType`)?              | Klappt beides, bleibt es bei der YouTube-URL und bei `inlineData` für direkte Dateien. Scheitert `fileData`, wird YouTube mit Begründung gesperrt; direkte Dateien bleiben. |
+| S2  | Reicht die Obergrenze von 15 MB gegen die Grenze für Inline-Daten?              | Liegt die Grenze bei 20 MB oder darunter, wird auf 10 MB gesenkt oder die Files API ergänzt; Abnahmekriterium 6 wird ausdrücklich angepasst.                                |
+| S3  | Schlüssel als Header `x-goog-api-key` oder als `?key=`?                         | Header, wenn Streaming mit Header funktioniert; der Query-Parameter bleibt auf Gemini beschränkt und nur als Rückfallebene.                                                 |
+| S4  | Übersteht der Service Worker einen Strom von 60 Sekunden mit 20 Sekunden Pause? | Mit Herzschlag alle 20 Sekunden bleibt es dabei; sonst `chrome.alarms` als Rückfallebene.                                                                                   |
+| S5  | Ein Vite-Build mit zwei Eingängen?                                              | Ein Build, wenn `popup.js`, `options.js` und die CSS-Dateien eindeutig bleiben; sonst `vite.options.config.ts`.                                                             |
+| S6  | Welche Mindestversionen der Browser gelten?                                     | `minimum_chrome_version` auf die höchste Forderung aus Tailwind v4 und Skript-Build; Skript-Ziele werden angehoben, wenn Funktionen fehlen.                                 |
+| S7  | Wie verhalten sich Sitzung und IndexedDB in Firefox, auch in privaten Fenstern? | Verhalten sie sich wie in Chrome, bleibt es dabei; sonst lokaler Speicher mit Ablaufdatum.                                                                                  |
+| S8  | Öffnet `openOptionsPage()` den Einstellungs-Tab in Firefox?                     | Funktioniert der Aufruf aus dem Popup, bleibt er; sonst `chrome.tabs.create`.                                                                                               |
+| S9  | Überstehen wurzelrelative Schriftpfade den Build?                               | Bleiben sie erhalten, bleiben sie; sonst relative URLs.                                                                                                                     |
+| S10 | Wirkt `--lang` auf `chrome.i18n.getUILanguage()`?                               | Wirkt es, wechseln die E2E-Tests darauf; sonst wird die Sprache in den Tests über einen eingesetzten Wert geprüft.                                                          |
 
 ## 3. Entscheidungen aus Phase 0
 
 Diese Tabelle wird während der Umsetzung ausgefüllt. Bleibt eine Zeile leer, ist der Spike noch offen.
 
-| Nr. | Entscheidung | Begründung | Auswirkung auf |
-| --- | --- | --- | --- |
-| S1 | **Offen – kein Gemini-Schlüssel** | Ohne eigenen Schlüssel nicht prüfbar (Nutzerentscheidung). Arbeitsannahme bleibt: YouTube per `fileData.fileUri`, direkte Dateien per `inlineData`. Prüfung in der manuellen Abnahme; bis dahin bleibt Abnahmekriterium 6 unverändert. | 01 Abschnitt 8 und 9, Abnahmekriterium 6 |
-| S2 | **Offen – kein Gemini-Schlüssel** | Ohne eigenen Schlüssel nicht prüfbar. Die Grenze 15 MB bleibt bis zur Prüfung; fällt sie auf 20 MB oder darunter, wird auf 10 MB gesenkt oder die Files API ergänzt. | 01 Abschnitt 8, Abnahmekriterium 6 |
-| S3 | **Offen – kein Gemini-Schlüssel** | Header `x-goog-api-key` bleibt festgelegt (Streaming damit nicht prüfbar). Der Query-Parameter bleibt Gemini vorbehalten und nur dokumentierte Rückfallebene. | 01 Abschnitt 9 |
-| S4 | **Herzschlag alle 20 s bleibt; `chrome.alarms` als Wächter** | Firefox: ohne Herzschlag bricht der Lauf nach 30 s ab (2 von 6 Chunks, Client geschlossen); mit Herzschlag alle 20 s kommen 6 von 6 Chunks über 100 s, 5 Herzschläge. Chrome (143): Stream mit 19 von 19 Chunks und Ende erreicht, kein Worker-Neustart, Heartbeat feuert. Die Chrome-Messung war durch Host-Suspend verfälscht (1,5 h Pause mitten im Lauf), belegt also nicht die 30-s-Grenze. Deshalb: Herzschlag bleibt, beim Worker-Start wird `fs:activeRun` als `INTERRUPTED`/`WORKER_RESTARTED` abgeschlossen, ein `chrome.alarms`-Wächter (30 s) stößt den Abgleich an. | 01 Abschnitt 6 |
-| S5 | **Zwei UI-Builds: `vite.config.ts` (Popup) und neues `vite.options.config.ts` (Einstellungen)** | Ein Build mit zwei Eingängen erzeugt geteilte Chunks und eine gemeinsame CSS-Datei (`app.css`/`shared.js`), die `public/options.html` nicht referenziert; die Namen bleiben nicht eindeutig. Zwei Durchläufe mit `emptyOutDir: false` liefern sauber `popup.js`/`popup.css` und `options.js`/`options.css`. Die Skript-Builds bleiben getrennt. | 01 Abschnitt 12, Skripte in `package.json` |
-| S6 | **`minimum_chrome_version` 111, Firefox `strict_min_version` 128, Skript-Ziele `chrome111,firefox128`** | Tailwind v4.3 nutzt `oklch()`, `color-mix()` und `@property`; die Standardziele der v4-Dokumentation sind Chrome 111, Safari 16.4, Firefox 128. Mit den alten Zielen werden Farben heruntergestuft, die modernen Konstrukte bleiben. Die Skripte werden auf dieselben Ziele angehoben (heute chrome87/firefox102). | beide Manifeste |
-| S7 | **Bleibt: `chrome.storage.session` + IndexedDB; private Fenster bleiben offen** | Firefox-Background hat `storage.session`, IndexedDB, `createImageBitmap` und `OffscreenCanvas` (auch `convertToBlob`). Schreib-/Lesezyklus über Sitzungsspeicher und IndexedDB (Blob) funktioniert. Ein privates Fenster war nicht prüfbar: Firefox verweigert die Erweiterung standardmäßig im privaten Modus („Extension does not have permission for incognito mode“). Entwürfe hängen an der Tab-ID, private Tabs haben eigene IDs; eigene Sitzung/IndexedDB bleiben Punkt der manuellen Abnahme. | 01 Abschnitt 3 |
-| S8 | **`chrome.runtime.openOptionsPage()` bleibt, `options_ui.open_in_tab: true`** | Firefox 161 (Marionette): mit `open_in_tab: true` öffnet der Aufruf einen neuen Einstellungs-Tab (drei Läufe); ohne den Schalter landet man in `about:addons`. In Chrome ist der Aufruf Teil der E2E-Tests. | 02 Abschnitt 5 |
-| S9 | **Wurzelrelative Schriftpfade bleiben** | Im gebauten CSS steht `url(/fonts/…woff2)`; die Dateien liegen unter `public/fonts/` und werden mitkopiert (auch im Zwei-Build-Aufbau). | 02 Abschnitt 3 |
-| S10 | **`--lang` wirkt nicht: die Sprache wird in den Tests eingesetzt** | Chromium 143: `--lang=es` ändert `chrome.i18n.getUILanguage()` nicht (weiter `en-GB`, auch `navigator.language`); der Lauf endet mit `en-GB`. Die E2E-Tests prüfen die Sprache daher über einen eingesetzten Wert (z. B. `chrome.i18n.getUILanguage`-Stub oder Query-Parameter/Storage). | 04 Abschnitt 4 |
+| Nr. | Entscheidung                                                                                            | Begründung                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Auswirkung auf                             |
+| --- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| S1  | **Offen – kein Gemini-Schlüssel**                                                                       | Ohne eigenen Schlüssel nicht prüfbar (Nutzerentscheidung). Arbeitsannahme bleibt: YouTube per `fileData.fileUri`, direkte Dateien per `inlineData`. Prüfung in der manuellen Abnahme; bis dahin bleibt Abnahmekriterium 6 unverändert.                                                                                                                                                                                                                                                                                                                                           | 01 Abschnitt 8 und 9, Abnahmekriterium 6   |
+| S2  | **Offen – kein Gemini-Schlüssel**                                                                       | Ohne eigenen Schlüssel nicht prüfbar. Die Grenze 15 MB bleibt bis zur Prüfung; fällt sie auf 20 MB oder darunter, wird auf 10 MB gesenkt oder die Files API ergänzt.                                                                                                                                                                                                                                                                                                                                                                                                             | 01 Abschnitt 8, Abnahmekriterium 6         |
+| S3  | **Offen – kein Gemini-Schlüssel**                                                                       | Header `x-goog-api-key` bleibt festgelegt (Streaming damit nicht prüfbar). Der Query-Parameter bleibt Gemini vorbehalten und nur dokumentierte Rückfallebene.                                                                                                                                                                                                                                                                                                                                                                                                                    | 01 Abschnitt 9                             |
+| S4  | **Herzschlag alle 20 s bleibt; `chrome.alarms` als Wächter**                                            | Firefox: ohne Herzschlag bricht der Lauf nach 30 s ab (2 von 6 Chunks, Client geschlossen); mit Herzschlag alle 20 s kommen 6 von 6 Chunks über 100 s, 5 Herzschläge. Chrome (143): Stream mit 19 von 19 Chunks und Ende erreicht, kein Worker-Neustart, Heartbeat feuert. Die Chrome-Messung war durch Host-Suspend verfälscht (1,5 h Pause mitten im Lauf), belegt also nicht die 30-s-Grenze. Deshalb: Herzschlag bleibt, beim Worker-Start wird `fs:activeRun` als `INTERRUPTED`/`WORKER_RESTARTED` abgeschlossen, ein `chrome.alarms`-Wächter (30 s) stößt den Abgleich an. | 01 Abschnitt 6                             |
+| S5  | **Zwei UI-Builds: `vite.config.ts` (Popup) und neues `vite.options.config.ts` (Einstellungen)**         | Ein Build mit zwei Eingängen erzeugt geteilte Chunks und eine gemeinsame CSS-Datei (`app.css`/`shared.js`), die `public/options.html` nicht referenziert; die Namen bleiben nicht eindeutig. Zwei Durchläufe mit `emptyOutDir: false` liefern sauber `popup.js`/`popup.css` und `options.js`/`options.css`. Die Skript-Builds bleiben getrennt.                                                                                                                                                                                                                                  | 01 Abschnitt 12, Skripte in `package.json` |
+| S6  | **`minimum_chrome_version` 111, Firefox `strict_min_version` 128, Skript-Ziele `chrome111,firefox128`** | Tailwind v4.3 nutzt `oklch()`, `color-mix()` und `@property`; die Standardziele der v4-Dokumentation sind Chrome 111, Safari 16.4, Firefox 128. Mit den alten Zielen werden Farben heruntergestuft, die modernen Konstrukte bleiben. Die Skripte werden auf dieselben Ziele angehoben (heute chrome87/firefox102).                                                                                                                                                                                                                                                               | beide Manifeste                            |
+| S7  | **Bleibt: `chrome.storage.session` + IndexedDB; private Fenster bleiben offen**                         | Firefox-Background hat `storage.session`, IndexedDB, `createImageBitmap` und `OffscreenCanvas` (auch `convertToBlob`). Schreib-/Lesezyklus über Sitzungsspeicher und IndexedDB (Blob) funktioniert. Ein privates Fenster war nicht prüfbar: Firefox verweigert die Erweiterung standardmäßig im privaten Modus („Extension does not have permission for incognito mode“). Entwürfe hängen an der Tab-ID, private Tabs haben eigene IDs; eigene Sitzung/IndexedDB bleiben Punkt der manuellen Abnahme.                                                                            | 01 Abschnitt 3                             |
+| S8  | **`chrome.runtime.openOptionsPage()` bleibt, `options_ui.open_in_tab: true`**                           | Firefox 161 (Marionette): mit `open_in_tab: true` öffnet der Aufruf einen neuen Einstellungs-Tab (drei Läufe); ohne den Schalter landet man in `about:addons`. In Chrome ist der Aufruf Teil der E2E-Tests.                                                                                                                                                                                                                                                                                                                                                                      | 02 Abschnitt 5                             |
+| S9  | **Wurzelrelative Schriftpfade bleiben**                                                                 | Im gebauten CSS steht `url(/fonts/…woff2)`; die Dateien liegen unter `public/fonts/` und werden mitkopiert (auch im Zwei-Build-Aufbau).                                                                                                                                                                                                                                                                                                                                                                                                                                          | 02 Abschnitt 3                             |
+| S10 | **`--lang` wirkt nicht: die Sprache wird in den Tests eingesetzt**                                      | Chromium 143: `--lang=es` ändert `chrome.i18n.getUILanguage()` nicht (weiter `en-GB`, auch `navigator.language`); der Lauf endet mit `en-GB`. Die E2E-Tests prüfen die Sprache daher über einen eingesetzten Wert (z. B. `chrome.i18n.getUILanguage`-Stub oder Query-Parameter/Storage).                                                                                                                                                                                                                                                                                         | 04 Abschnitt 4                             |
 
 ## 4. Prüfung der zwölf Vorlagen (Phase 2)
 
 Jede Vorlage wird einmal mit eigenem Schlüssel gegen das echte Verzeichnis geprüft. „Ergebnis“ trägt ein, ob der Abruf funktioniert, ob die Liste brauchbar ist und ob eine Herkunftsabweichung auftritt.
 
-| Vorlage | apiType | Verzeichnis | Ergebnis |
-| --- | --- | --- | --- |
-| OpenRouter | openai | `{Basis}/models` | offen |
-| Mistral | openai | `{Basis}/models` | offen |
-| Kimi | openai | `{Basis}/models` | offen |
-| LM Studio | openai | `{Basis}/models` | offen |
-| Ollama | openai | `{Ursprung}/api/tags` (Überschreibung, siehe R21) | offen |
-| DeepSeek | openai | `{Basis}/models` | offen |
-| Gemini | gemini | `{Ursprung}/v1beta/models` | offen |
-| MiniMax | openai | `{Basis}/models` | offen |
-| Qwen | openai | `{Basis}/models` | offen |
-| ChatGPT | openai | `{Basis}/models` | offen |
-| Anthropic | anthropic | `{Basis}/models` | offen |
+| Vorlage    | apiType   | Verzeichnis                                       | Ergebnis |
+| ---------- | --------- | ------------------------------------------------- | -------- |
+| OpenRouter | openai    | `{Basis}/models`                                  | offen    |
+| Mistral    | openai    | `{Basis}/models`                                  | offen    |
+| Kimi       | openai    | `{Basis}/models`                                  | offen    |
+| LM Studio  | openai    | `{Basis}/models`                                  | offen    |
+| Ollama     | openai    | `{Ursprung}/api/tags` (Überschreibung, siehe R21) | offen    |
+| DeepSeek   | openai    | `{Basis}/models`                                  | offen    |
+| Gemini     | gemini    | `{Ursprung}/v1beta/models`                        | offen    |
+| MiniMax    | openai    | `{Basis}/models`                                  | offen    |
+| Qwen       | openai    | `{Basis}/models`                                  | offen    |
+| ChatGPT    | openai    | `{Basis}/models`                                  | offen    |
+| Anthropic  | anthropic | `{Basis}/models`                                  | offen    |
+
 ## 5. Offene Entscheidungen
 
 Diese Punkte gehören dem Auftraggeber. „Bis“ nennt die Phase, vor deren Ende die Entscheidung fallen muss.
 
-| Thema | Optionen | Vorschlag | Bis |
-| --- | --- | --- | --- |
-| Name, IDs und Store-Eintrag der zweiten Erweiterung | Namen und IDs unverändert lassen; Namen ändern; Store-Eintrag prüfen | Vor der Veröffentlichung prüfen, ob beide Erweiterungen im selben Store-Konto liegen und wie sie sich unterscheiden | vor Phase 7 |
-| KI-Hinweis unter der Antwort (`apiRequest.showAiHint`) | immer anzeigen wie heute; abschaltbar machen | immer anzeigen; der Wert wird nicht migriert | vor Phase 4 |
-| Obergrenze für direkte Videodateien | 15 MB; 10 MB; Hochladen über die Files API | folgt aus Spike S2 | Phase 0 |
-| Markdown-Verbot der Master-Vorlage | Verbot behalten und Rollentexte ohne Markdown schreiben; Verbot behalten und Rollentexte unverändert lassen; Verbot streichen | Verbot behalten und die eingebauten Rollentexte in Phase 4 von Markdown befreien, falls sie welches enthalten | vor Phase 4 |
-| Textfarbe auf primären Schaltflächen | messen; Rückfall `--p-blue-900` | in Phase 6 messen | Phase 6 |
-| Größe des Seitentitels bei 375 px | aus den Bildschirmfotos ableiten | in Phase 4 entscheiden | Phase 4 |
-| Tabs oder Seitenleiste ab 80 rem | aus den Bildschirmfotos ableiten | in Phase 4 entscheiden | Phase 4 |
+| Thema                                                  | Optionen                                                                                                                      | Vorschlag                                                                                                           | Bis         |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Name, IDs und Store-Eintrag der zweiten Erweiterung    | Namen und IDs unverändert lassen; Namen ändern; Store-Eintrag prüfen                                                          | Vor der Veröffentlichung prüfen, ob beide Erweiterungen im selben Store-Konto liegen und wie sie sich unterscheiden | vor Phase 7 |
+| KI-Hinweis unter der Antwort (`apiRequest.showAiHint`) | immer anzeigen wie heute; abschaltbar machen                                                                                  | immer anzeigen; der Wert wird nicht migriert                                                                        | vor Phase 4 |
+| Obergrenze für direkte Videodateien                    | 15 MB; 10 MB; Hochladen über die Files API                                                                                    | folgt aus Spike S2                                                                                                  | Phase 0     |
+| Markdown-Verbot der Master-Vorlage                     | Verbot behalten und Rollentexte ohne Markdown schreiben; Verbot behalten und Rollentexte unverändert lassen; Verbot streichen | Verbot behalten und die eingebauten Rollentexte in Phase 4 von Markdown befreien, falls sie welches enthalten       | vor Phase 4 |
+| Textfarbe auf primären Schaltflächen                   | messen; Rückfall `--p-blue-900`                                                                                               | in Phase 6 messen                                                                                                   | Phase 6     |
+| Größe des Seitentitels bei 375 px                      | aus den Bildschirmfotos ableiten                                                                                              | in Phase 4 entscheiden                                                                                              | Phase 4     |
+| Tabs oder Seitenleiste ab 80 rem                       | aus den Bildschirmfotos ableiten                                                                                              | in Phase 4 entscheiden                                                                                              | Phase 4     |
 
 ## 6. Was leicht übersehen wird
 
-| Nr. | Punkt | Folge im Plan |
-| --- | --- | --- |
-| 1 | Läufe gehören in den Hintergrund und brauchen ein sichtbares Abbrechen; heute bricht ein neuer Auftrag den alten stillschweigend ab. | 01 Abschnitt 6, Abnahmekriterium 2, E6 und E7 |
-| 2 | Die Vorbelegung braucht den Auswahlpfad: Der Textauswahlmodus ist funktionslos, und das Popup fragt die Auswahl nie ab. | 01 Abschnitt 8.1, E1 |
-| 3 | Konflikte entstehen auch über das Kontextmenü, wenn kein Popup offen ist. | ausstehende Erfassungen mit Bestätigung, 01 Abschnitt 7, E3 |
-| 4 | Ergebnisse leben nur bis zum Ersetzen oder Schließen des Tabs; es gibt keine Historie. | bewusst nicht gebaut (Abschnitt 8) |
-| 5 | Video geht nur mit Gemini und nur für öffentliche YouTube-Videos oder direkte Dateien. | 01 Abschnitt 8.3 und 9, E11 bis E13 |
-| 6 | API-Schlüssel liegen im Klartext im Browser. | R7, Datenschutz-Abschnitt im Einstellungs-Tab |
-| 7 | Viele fest verdrahtete Texte müssen in fünf Sprachen übersetzt werden. | R11, Phase 6, E20 |
-| 8 | RAG-Fehler verschwinden heute, sie werden nur protokolliert. | Warnungen im Ergebnis, 01 Abschnitt 6.2, E21 |
-| 9 | 512 px Bildauflösung sind für Text in Bildschirmfotos zu klein. | 1600 px und JPEG 0.85, 01 Abschnitt 8.2, E9 |
-| 10 | Das Modell antwortet mit Markdown, das Popup zeigt Klartext; Urteilskarten wie beim Server sind mit eigenen Endpunkten nicht möglich. | R8, Abschnitt 8 |
-| 11 | Streaming schreibt heute bei jedem Fragment in den dauerhaften Speicher. | R12 |
-| 12 | Zwei Erweiterungen heißen gleich. | R10, Abschnitt 5 |
-| 13 | Firefox braucht `options_ui` und hat einen eigenen Sitzungs- und IndexedDB-Kontext für private Fenster. | R3, 01 Abschnitt 12, manuelle Abnahme |
-| 14 | Manche Anbieter haben kein Modellverzeichnis. | manuelle Eingabe bleibt, R6, 01 Abschnitt 9 |
+| Nr. | Punkt                                                                                                                                 | Folge im Plan                                               |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| 1   | Läufe gehören in den Hintergrund und brauchen ein sichtbares Abbrechen; heute bricht ein neuer Auftrag den alten stillschweigend ab.  | 01 Abschnitt 6, Abnahmekriterium 2, E6 und E7               |
+| 2   | Die Vorbelegung braucht den Auswahlpfad: Der Textauswahlmodus ist funktionslos, und das Popup fragt die Auswahl nie ab.               | 01 Abschnitt 8.1, E1                                        |
+| 3   | Konflikte entstehen auch über das Kontextmenü, wenn kein Popup offen ist.                                                             | ausstehende Erfassungen mit Bestätigung, 01 Abschnitt 7, E3 |
+| 4   | Ergebnisse leben nur bis zum Ersetzen oder Schließen des Tabs; es gibt keine Historie.                                                | bewusst nicht gebaut (Abschnitt 8)                          |
+| 5   | Video geht nur mit Gemini und nur für öffentliche YouTube-Videos oder direkte Dateien.                                                | 01 Abschnitt 8.3 und 9, E11 bis E13                         |
+| 6   | API-Schlüssel liegen im Klartext im Browser.                                                                                          | R7, Datenschutz-Abschnitt im Einstellungs-Tab               |
+| 7   | Viele fest verdrahtete Texte müssen in fünf Sprachen übersetzt werden.                                                                | R11, Phase 6, E20                                           |
+| 8   | RAG-Fehler verschwinden heute, sie werden nur protokolliert.                                                                          | Warnungen im Ergebnis, 01 Abschnitt 6.2, E21                |
+| 9   | 512 px Bildauflösung sind für Text in Bildschirmfotos zu klein.                                                                       | 1600 px und JPEG 0.85, 01 Abschnitt 8.2, E9                 |
+| 10  | Das Modell antwortet mit Markdown, das Popup zeigt Klartext; Urteilskarten wie beim Server sind mit eigenen Endpunkten nicht möglich. | R8, Abschnitt 8                                             |
+| 11  | Streaming schreibt heute bei jedem Fragment in den dauerhaften Speicher.                                                              | R12                                                         |
+| 12  | Zwei Erweiterungen heißen gleich.                                                                                                     | R10, Abschnitt 5                                            |
+| 13  | Firefox braucht `options_ui` und hat einen eigenen Sitzungs- und IndexedDB-Kontext für private Fenster.                               | R3, 01 Abschnitt 12, manuelle Abnahme                       |
+| 14  | Manche Anbieter haben kein Modellverzeichnis.                                                                                         | manuelle Eingabe bleibt, R6, 01 Abschnitt 9                 |
 
 ## 7. Quellen
 
@@ -235,7 +237,7 @@ Die folgenden Seiten sind Fremdinhalte und dienen nur als Nachschlagewerk. Maßg
 ## 9. Vor dem Start
 
 - **Drei vorab geänderte Dateien:** `public/manifest.json`, `public/manifest.firefox.json` und `src/lib/util/role.svelte.ts` werden vom Plan nicht angefasst. Sie werden vor Phase 1 gesichert oder verworfen.
- - **Drei vorab geänderte Dateien:** `public/manifest.json`, `public/manifest.firefox.json` und `src/lib/util/role.svelte.ts` bleiben erhalten und bilden die Basis (Manifeste auf `5.0.1`, weichere Wortzahlvorgabe). Die Manifeste steigen in Phase 7 auf `6.0.0`.
+- **Drei vorab geänderte Dateien:** `public/manifest.json`, `public/manifest.firefox.json` und `src/lib/util/role.svelte.ts` bleiben erhalten und bilden die Basis (Manifeste auf `5.0.1`, weichere Wortzahlvorgabe). Die Manifeste steigen in Phase 7 auf `6.0.0`.
 - **Versionsangabe:** `AGENTS.md` nennt 4.0.6, die Manifeste 5.0.1. Beides wird in Phase 7 auf 6.0.0 vereinheitlicht.
 - **Im Code zu verifizieren:** die Komponentenpfade aus Phase 4 und 5 (`src/lib/components/…`, `src/popupState.svelte.ts`), der Header aus R18, `crossOrigin` beim Bildabruf (R13), Markdown in den eingebauten Rollentexten (Abschnitt 5), die `name`-zu-`id`-Migration der eigenen Rollen und die doppelte Ablage von `hasSeenIntroduction`.
 

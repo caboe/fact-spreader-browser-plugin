@@ -2,7 +2,7 @@ import { chromium, type BrowserContext, type Page, type Worker } from '@playwrig
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Endpoint, FsDefaults, FsEndpoints, FsRagEndpoints } from '../../src/lib/model/types'
+import type { Endpoint, FsDefaults, FsRagEndpoints } from '../../src/lib/model/types'
 import { defaultDefaults } from '../../src/lib/model/schema'
 
 export const EXT_PATH = path.resolve(process.cwd(), 'dist-chrome')
@@ -20,6 +20,14 @@ export async function launchExtension(): Promise<Launched> {
 		channel: 'chromium',
 		args: ['--disable-extensions-except=' + EXT_PATH, '--load-extension=' + EXT_PATH],
 	})
+	const origClose = context.close.bind(context)
+	context.close = async (...args) => {
+		try {
+			return await origClose(...args)
+		} finally {
+			await fs.promises.rm(userDataDir, { recursive: true, force: true }).catch(() => {})
+		}
+	}
 	let worker = context.serviceWorkers().find((w) => w.url().includes('background.js'))
 	if (!worker) worker = await context.waitForEvent('serviceworker', { timeout: 30000 })
 	const extensionId = new URL(worker.url()).host

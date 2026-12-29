@@ -1,39 +1,33 @@
-# Tests (v2)
+# Tests
 
-Unit-Tests (Vitest): `bun run test:unit` – laufen offline gegen Speicher-Doubles und einen gefaelschten fetch, in `tests/unit/`.
+The automated test suites run **fully offline** (except browser binary download) and need **no API keys**. Do **not** create `tests/config.ts` with real credentials — no test reads it.
 
-E2E-Tests (Playwright): `bun run test` – starten die gebaute Chrome-Erweiterung (`dist-chrome`) mit lokalem `FakeProvider`; kein echter Schluessel und kein Netzwerk noetig. Sie liegen in `tests/e2e/`. Die alten `tests/config.ts`-Zugangsdaten werden von der automatischen Suite nicht gelesen.
+## Unit Tests (Vitest)
 
-# Testing Setup
+```bash
+bun run test:unit        # one-off run (vitest run)
+```
 
-This project uses Playwright for end-to-end tests targeting the built extension UI.
+- Location: `tests/unit/*.test.ts`, helpers in `tests/support/`.
+- Run offline against `MemoryStorageArea` (`tests/support/MemoryStorageArea.ts`, optional `latencyMs` constructor argument) and stubbed `fetch` implementations.
+- Cover coordinator run lifecycle and races, payload builders and sampling clamps, SSE stream parser (including byte-level UTF-8 splits), selection capture, schema/migrations, i18n dictionaries, prompt assembly, storage consistency, packaging filter, and the background message router (mocked `chrome` API).
+- Typechecked along with `src/` via `bun run check` (`tests/**/*` is in `tsconfig.json`).
 
-## Prerequisites
+## End-to-End Tests (Playwright)
 
-- Install `bun` (or use Node with `npx`).
-- Install Playwright browsers: `bunx playwright install --with-deps`.
+```bash
+bun run test             # runs pretest ("bun run build" -> dist-chrome/) then playwright test
+# or after a manual build:
+bunx playwright test
+```
 
-## Build the extension
-
-- Run `bun run build` to produce the `dist-chrome` folder used in tests.
-- Tests load the built extension from `dist-chrome` (`tests/extension.spec.ts:12`–`tests/extension.spec.ts:22`).
-
-## Configure test credentials
-
-- Copy `tests/config.example.ts` to `tests/config.ts`.
-- Set your endpoint values:
-  - `apiKey`: your API key.
-  - `model`: e.g. `z-ai/glm-4.5v`.
-  - `url`: e.g. `https://openrouter.ai/api/v1/chat/completions`.
-- The file is consumed by tests (`tests/extension.spec.ts:3`). Avoid committing secrets.
-
-## Run tests
-
-- `bun run test` or `bunx playwright test`.
-- Tests open the extension popup, skip intro if present, and configure an endpoint using values from `tests/config.ts`. They then perform fact checks and verify responses.
-
-## Notes
-
-- Service worker detection and extension ID extraction: `tests/extension.spec.ts:25`–`tests/extension.spec.ts:35`.
-- A persistent Chromium context is launched with the built extension: `tests/extension.spec.ts:17`–`tests/extension.spec.ts:23`.
-- Clipboard tests grant permissions within Playwright and verify copied text: `tests/extension.spec.ts:248`–`tests/extension.spec.ts:260`.
+- Location: `tests/e2e/*.spec.ts`. Playwright launches a persistent Chromium context with `dist-chrome` loaded (`headless: true`, `channel: 'chromium'`).
+- All provider traffic goes to `FakeProvider` (`tests/support/FakeProvider.ts`), a local `http.createServer` instance serving canned OpenAI-compatible, Anthropic, Gemini, Ollama model-list, and RAG responses. Tests set endpoint URLs to `provider.baseUrl` — external network is never required.
+- Shared helpers (`launchExtension`, `openPopup`, `send`, `saveEndpoint`, `waitForRunState`) live in `tests/e2e/helpers.ts`. Temporary browser profile directories (`fs-e2e-*` in the OS temp dir) are deleted automatically on `context.close()`.
+- Specs:
+  - `capture.spec.ts` — page selection, manual vs selection mode, region/image/context picking, active-run dialogs, native modal dialogs (`showModal`), image failure notices.
+  - `options.spec.ts` — intro, language switch, endpoint forms/templates/models, roles, sampling, max-tokens number binding, `listModels` concurrency, unsaved form drafts.
+  - `popup-states.spec.ts` — draft updates, badges, background runs, thinking toggle/reasoning, word count and role persistence, context UI.
+  - `providers.spec.ts` — model directory caching/origin checks, Anthropic/Gemini streams, RAG warnings.
+  - `smoke.spec.ts` — run survives closing and reopening the popup.
+  - `a11y.spec.ts` — axe WCAG 2 A/AA scans of popup and options.

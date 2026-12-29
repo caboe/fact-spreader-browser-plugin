@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
 	DEFAULT_SPLASH_MODEL,
 	extensionOrigin,
+	isInsecureRemoteHttpUrl,
 	isLocalEndpointUrl,
 	ollamaServeCommand,
 	portOfUrl,
@@ -41,5 +42,20 @@ describe('localAccess', () => {
 			'UNSLOTH_CORS_ORIGINS="chrome-extension://abc"',
 		)
 		expect(extensionOrigin()).toContain('chrome-extension://')
+	})
+})
+
+describe('isInsecureRemoteHttpUrl', () => {
+	it('flags cleartext public http URLs but allows localhost, private IPs and https', () => {
+		expect(isInsecureRemoteHttpUrl('http://api.example.com/v1/chat/completions')).toBe(true)
+		expect(isInsecureRemoteHttpUrl('http://8.8.8.8/v1')).toBe(true)
+		expect(isInsecureRemoteHttpUrl('http://localhost:11434/v1')).toBe(false)
+		expect(isInsecureRemoteHttpUrl('http://127.0.0.1:11434/v1')).toBe(false)
+		expect(isInsecureRemoteHttpUrl('http://192.168.1.50:8080/v1')).toBe(false)
+		expect(isInsecureRemoteHttpUrl('http://192.168.100.2/v1')).toBe(false)
+		expect(isInsecureRemoteHttpUrl('http://172.16.0.1/v1')).toBe(false)
+		expect(isInsecureRemoteHttpUrl('http://172.32.0.1/v1')).toBe(true)
+		expect(isInsecureRemoteHttpUrl('https://api.example.com/v1')).toBe(false)
+		expect(isInsecureRemoteHttpUrl('invalid')).toBe(false)
 	})
 })

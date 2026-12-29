@@ -100,7 +100,12 @@ export function translate(
 	key: string,
 	params?: Record<string, string | number>,
 ): string {
-	const template = translations[locale][key] ?? translations.en[key] ?? key
+	const singularKey = params && params.count === 1 ? key + '.one' : ''
+	const template =
+		(singularKey && (translations[locale][singularKey] ?? translations.en[singularKey])) ||
+		translations[locale][key] ||
+		translations.en[key] ||
+		key
 	if (!params) return template
 	return template.replace(/\{(\w+)\}/g, (match, name: string) =>
 		typeof params[name] === 'undefined' ? match : String(params[name]),

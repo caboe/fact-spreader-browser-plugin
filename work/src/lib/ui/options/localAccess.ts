@@ -23,6 +23,30 @@ export function isLocalEndpointUrl(url: string): boolean {
 	}
 }
 
+/** Returns true for cleartext http:// endpoints outside loopback/private/local networks. */
+export function isInsecureRemoteHttpUrl(url: string): boolean {
+	try {
+		const parsed = new URL(url)
+		if (parsed.protocol !== 'http:') return false
+		const host = parsed.hostname.toLowerCase()
+		if (
+			host === 'localhost' ||
+			host === '[::1]' ||
+			host === '::1' ||
+			host.startsWith('127.') ||
+			/^10\./.test(host) ||
+			/^192\.168\./.test(host) ||
+			/^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+			!host.includes('.')
+		) {
+			return false
+		}
+		return true
+	} catch {
+		return false
+	}
+}
+
 export function portOfUrl(url: string): string {
 	try {
 		const parsed = new URL(url)

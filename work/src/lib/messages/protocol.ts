@@ -86,9 +86,6 @@ export interface CaptureStopImagePickRequest {
 export interface CaptureStartRegionPickRequest {
 	type: 'capture:startRegionPick'
 }
-export interface CaptureResolveVideoRequest {
-	type: 'capture:resolveVideo'
-}
 export interface CaptureImagePickedRequest {
 	type: 'capture:imagePicked'
 	srcUrl: string
@@ -125,7 +122,6 @@ export type ContentRequest =
 	| CaptureStartImagePickRequest
 	| CaptureStopImagePickRequest
 	| CaptureStartRegionPickRequest
-	| CaptureResolveVideoRequest
 	| CaptureImagePickedRequest
 	| CaptureRegionPickedRequest
 
@@ -159,7 +155,6 @@ const TYPES = new Set<string>([
 	'capture:stopImagePick',
 	'capture:startRegionPick',
 	'capture:regionPicked',
-	'capture:resolveVideo',
 	'capture:imagePicked',
 ])
 
@@ -187,4 +182,32 @@ export interface VideoCapture {
 	url?: string
 	pageUrl: string
 	title: string
+}
+
+export const CONTENT_TO_BACKGROUND_TYPES: ReadonlySet<string> = new Set([
+	'capture:regionPicked',
+	'capture:imagePicked',
+])
+
+/**
+ * Defense-in-depth message routing rule: UI requests are only accepted from our
+ * own extension pages in the top frame (sender.url starts with getURL('')). A tab
+ * opening options.html/popup.html also has sender.tab set, so sender.url decides.
+ * Content-script senders (web-page sender.url + sender.tab) may only report capture
+ * results, and handlers take tabId from sender.tab.id rather than the payload.
+ */
+export function isAllowedBackgroundSender(
+	message: ProtocolRequest,
+	sender: { id?: string; url?: string; frameId?: number; tab?: { id?: number } },
+	extensionId: string,
+	extensionBaseUrl: string,
+): boolean {
+	if (sender.id !== extensionId) return false
+	const fromExtensionPage = Boolean(sender.url && sender.url.startsWith(extensionBaseUrl))
+	if (fromExtensionPage) {
+		if (sender.frameId !== undefined && sender.frameId !== 0) return false
+		return isUiRequest(message)
+	}
+	if (!sender.tab || sender.tab.id === undefined) return false
+	return CONTENT_TO_BACKGROUND_TYPES.has(message.type)
 }

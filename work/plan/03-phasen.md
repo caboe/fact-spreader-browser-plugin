@@ -6,33 +6,33 @@ Die drei vorbestehenden Änderungen in `public/manifest.json`, `public/manifest.
 
 ## Übersicht
 
-| Phase | Ergebnis | Tor |
-| --- | --- | --- |
-| 0 | Spikes beantwortet, Entscheidungen festgehalten | alle Zeilen der Spike-Tabelle sind entschieden |
-| 1 | Speicher, Migration, Lauf-Koordinator, Protokoll, Tokens, Basiskomponenten | Unit-Tests grün; ein Lauf übersteht das Schließen des Popups |
-| 2 | Provider-Adapter, Modellabruf, RAG-Stufe | Offline-Tests gegen den gefälschten Anbieter grün |
-| 3 | Vorbelegung, ausstehende Erfassungen, Konfliktdialoge, Bild und Video | E2E für Vorbelegung, Tabwechsel, Konflikt und Abbruch grün |
-| 4 | Einstellungs-Tab mit allen Abschnitten, fünf Sprachen | Konfiguration vollständig außerhalb des Popups |
-| 5 | Popup mit allen Zuständen, Badge, Sprung zum laufenden Tab | alle Popup-Zustände im E2E grün |
-| 6 | Barrierefreiheit, Design-Abnahme, Fehlerzustände, Datenschutz | Abnahmekriterien 8 und 10 erfüllt |
-| 7 | Dokumentation, Version 6.0.0, beide Builds | `check`, `lint`, `test:unit` und `test` grün; beide ZIPs erzeugt |
+| Phase | Ergebnis                                                                   | Tor                                                              |
+| ----- | -------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 0     | Spikes beantwortet, Entscheidungen festgehalten                            | alle Zeilen der Spike-Tabelle sind entschieden                   |
+| 1     | Speicher, Migration, Lauf-Koordinator, Protokoll, Tokens, Basiskomponenten | Unit-Tests grün; ein Lauf übersteht das Schließen des Popups     |
+| 2     | Provider-Adapter, Modellabruf, RAG-Stufe                                   | Offline-Tests gegen den gefälschten Anbieter grün                |
+| 3     | Vorbelegung, ausstehende Erfassungen, Konfliktdialoge, Bild und Video      | E2E für Vorbelegung, Tabwechsel, Konflikt und Abbruch grün       |
+| 4     | Einstellungs-Tab mit allen Abschnitten, fünf Sprachen                      | Konfiguration vollständig außerhalb des Popups                   |
+| 5     | Popup mit allen Zuständen, Badge, Sprung zum laufenden Tab                 | alle Popup-Zustände im E2E grün                                  |
+| 6     | Barrierefreiheit, Design-Abnahme, Fehlerzustände, Datenschutz              | Abnahmekriterien 8 und 10 erfüllt                                |
+| 7     | Dokumentation, Version 6.0.0, beide Builds                                 | `check`, `lint`, `test:unit` und `test` grün; beide ZIPs erzeugt |
 
 ## Phase 0 – Spikes
 
 **Ziel.** Unsichere Annahmen prüfen, bevor Code entsteht, der darauf aufbaut. Spikes laufen in einem Wegwerf-Zweig oder außerhalb des Projekts; nichts davon bleibt im Hauptstand. Die Ergebnisse werden in `05-risiken-und-offene-punkte.md` unter „Entscheidungen aus Phase 0“ eingetragen.
 
-| Nr. | Frage | Versuch | Entscheidungsregel |
-| --- | --- | --- | --- |
-| S1 | Wie übergibt Gemini ein YouTube-Video und eine direkte Datei? | mit einem echten Schlüssel `fileData` mit `mimeType` `video/*` und `video/mp4` für eine YouTube-URL sowie `inlineData` für eine Datei von 5 MB senden | funktionierendes `mimeType` festhalten; YouTube bleibt auf eine URL je Anfrage beschränkt |
-| S2 | Reicht die 15-MB-Grenze für `inlineData`? | eine Datei von 15 MB als Base64 senden | bei Ablehnung Grenze auf 10 MB senken oder Upload über die Files API ergänzen; Abnahmekriterium 6 wird dann ausdrücklich angepasst, nicht stillschweigend |
-| S3 | Schlüssel im Header oder in der Abfrage? | `x-goog-api-key` gegen `?key=` testen | Header verwenden, wenn er akzeptiert wird; sonst Abfrage nur für Gemini |
-| S4 | Übersteht ein Lauf lange Pausen im Stream? | 60 s Stream mit Pausen von 20 s in Chrome und Firefox, Heartbeat alle 20 s nach `chrome.storage.session` | reicht der Heartbeat, bleibt es dabei; sonst zusätzlich `chrome.alarms` prüfen |
-| S5 | Baut Tailwind v4 mit zwei HTML-Einstiegen? | `popup` und `options` in einem Vite-Durchlauf bauen | bei Namenskollisionen der Chunks eigener Build `vite.options.config.ts` nach dem Muster von `vite.scripts.config.ts` |
-| S6 | Welche Mindestversionen fordern Tailwind v4 und die Skripte? | Build mit den Tailwind-v4-Zielen (Chrome 111, Firefox 128) gegen die Skriptziele `chrome87` und `firefox102` | `minimum_chrome_version` und Skriptziele auf die höchste nötige Version heben (Richtwert des Schwesterprojekts: 120) |
-| S7 | Wie verhalten sich `storage.session` und IndexedDB in Firefox? | Entwurf und Medium in einem privaten Fenster anlegen und abrufen | eigener Kontext je Fenster ist gewollt; fehlt die Sitzung, Ersatz durch `chrome.storage.local` mit Ablaufzeit |
-| S8 | Öffnet `openOptionsPage()` in Firefox einen Tab? | Aufruf aus dem Popup | falls die Seite eingebettet öffnet, `chrome.tabs.create` mit `options.html` verwenden |
-| S9 | Bleiben die Schriftpfade wurzelrelativ? | gebautes CSS prüfen | bei Umschreiben relative Pfade verwenden |
-| S10 | Schaltet `--lang` die Sprache um? | Chromium mit `--lang=es` starten und `chrome.i18n.getUILanguage()` prüfen | falls ohne Wirkung, Sprache im E2E über einen Testschlüssel setzen |
+| Nr. | Frage                                                          | Versuch                                                                                                                                               | Entscheidungsregel                                                                                                                                        |
+| --- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | Wie übergibt Gemini ein YouTube-Video und eine direkte Datei?  | mit einem echten Schlüssel `fileData` mit `mimeType` `video/*` und `video/mp4` für eine YouTube-URL sowie `inlineData` für eine Datei von 5 MB senden | funktionierendes `mimeType` festhalten; YouTube bleibt auf eine URL je Anfrage beschränkt                                                                 |
+| S2  | Reicht die 15-MB-Grenze für `inlineData`?                      | eine Datei von 15 MB als Base64 senden                                                                                                                | bei Ablehnung Grenze auf 10 MB senken oder Upload über die Files API ergänzen; Abnahmekriterium 6 wird dann ausdrücklich angepasst, nicht stillschweigend |
+| S3  | Schlüssel im Header oder in der Abfrage?                       | `x-goog-api-key` gegen `?key=` testen                                                                                                                 | Header verwenden, wenn er akzeptiert wird; sonst Abfrage nur für Gemini                                                                                   |
+| S4  | Übersteht ein Lauf lange Pausen im Stream?                     | 60 s Stream mit Pausen von 20 s in Chrome und Firefox, Heartbeat alle 20 s nach `chrome.storage.session`                                              | reicht der Heartbeat, bleibt es dabei; sonst zusätzlich `chrome.alarms` prüfen                                                                            |
+| S5  | Baut Tailwind v4 mit zwei HTML-Einstiegen?                     | `popup` und `options` in einem Vite-Durchlauf bauen                                                                                                   | bei Namenskollisionen der Chunks eigener Build `vite.options.config.ts` nach dem Muster von `vite.scripts.config.ts`                                      |
+| S6  | Welche Mindestversionen fordern Tailwind v4 und die Skripte?   | Build mit den Tailwind-v4-Zielen (Chrome 111, Firefox 128) gegen die Skriptziele `chrome87` und `firefox102`                                          | `minimum_chrome_version` und Skriptziele auf die höchste nötige Version heben (Richtwert des Schwesterprojekts: 120)                                      |
+| S7  | Wie verhalten sich `storage.session` und IndexedDB in Firefox? | Entwurf und Medium in einem privaten Fenster anlegen und abrufen                                                                                      | eigener Kontext je Fenster ist gewollt; fehlt die Sitzung, Ersatz durch `chrome.storage.local` mit Ablaufzeit                                             |
+| S8  | Öffnet `openOptionsPage()` in Firefox einen Tab?               | Aufruf aus dem Popup                                                                                                                                  | falls die Seite eingebettet öffnet, `chrome.tabs.create` mit `options.html` verwenden                                                                     |
+| S9  | Bleiben die Schriftpfade wurzelrelativ?                        | gebautes CSS prüfen                                                                                                                                   | bei Umschreiben relative Pfade verwenden                                                                                                                  |
+| S10 | Schaltet `--lang` die Sprache um?                              | Chromium mit `--lang=es` starten und `chrome.i18n.getUILanguage()` prüfen                                                                             | falls ohne Wirkung, Sprache im E2E über einen Testschlüssel setzen                                                                                        |
 
 **Ergebnis.** Eine Tabelle mit zehn Entscheidungen; keine Änderung am Hauptstand. S1 bis S3 brauchen einen echten Gemini-Schlüssel des Benutzers.
 
@@ -60,6 +60,7 @@ Die drei vorbestehenden Änderungen in `public/manifest.json`, `public/manifest.
 **Tor.** Unit-Tests grün; ein im Popup gestarteter Lauf endet nach dem Schließen des Popups im Hintergrund, und das Ergebnis ist in der vorläufigen Ansicht sichtbar.
 
 Die Phase ist groß. Sie kann in zwei Schritten umgesetzt werden (1a Build und Design, 1b Speicher und Lauf); das Tor gilt für beide zusammen.
+
 ## Phase 2 – Provider-Adapter und Modellabruf
 
 **Ziel.** Alle API-Typen laufen über den Koordinator, Modelle lassen sich beim Anbieter abrufen, und die RAG-Stufe liegt vor dem Anbieteraufruf.
@@ -95,6 +96,7 @@ Die Phase ist groß. Sie kann in zwei Schritten umgesetzt werden (1a Build und D
 **Tests.** Unit: `resolveVideo` (YouTube, direkte Datei, `blob:`, fehlendes Video), Auswahl im Eingabefeld, Größengrenzen. E2E: Vorbelegung im leeren Tab, keine Vorbelegung bei vorhandenem Entwurf, Tabwechsel mit Erhalt, Schließen des Popups während des Laufs, Konfliktdialoge (Lauf im selben Tab, Lauf in anderem Tab, neuer Inhalt), Abbruch mit Teiltext, Bildauswahl, Video als YouTube-URL und als Datei, gesperrte Seite.
 
 **Tor.** E2E für Vorbelegung, Tabwechsel, Konflikt und Abbruch ist grün.
+
 ## Phase 4 – Einstellungs-Tab
 
 **Ziel.** Die gesamte Konfiguration liegt im Einstellungs-Tab, der zugleich die Startseite ist. Alle Texte gibt es in fünf Sprachen.
@@ -171,15 +173,15 @@ Die Phase ist groß. Sie kann in zwei Schritten umgesetzt werden (1a Build und D
 ## Reihenfolge und Abhängigkeiten
 
 | Phase | hängt ab von | kann parallel laufen mit |
-| --- | --- | --- |
-| 0 | nichts | nichts |
-| 1 | 0 | nichts |
-| 2 | 1 | 3, ohne die Videofälle |
-| 3 | 1 | 2 |
-| 4 | 1, 2 | 3 |
-| 5 | 3, 4 | nichts |
-| 6 | 5 | nichts |
-| 7 | 6 | nichts |
+| ----- | ------------ | ------------------------ |
+| 0     | nichts       | nichts                   |
+| 1     | 0            | nichts                   |
+| 2     | 1            | 3, ohne die Videofälle   |
+| 3     | 1            | 2                        |
+| 4     | 1, 2         | 3                        |
+| 5     | 3, 4         | nichts                   |
+| 6     | 5            | nichts                   |
+| 7     | 6            | nichts                   |
 
 ## Was in keiner Phase passiert
 

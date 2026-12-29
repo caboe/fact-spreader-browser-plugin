@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalVideoUrl, isVideoFileUrl, videoKindFor, withinImageSourceLimit, withinVideoLimit, youtubeWatchUrlFrom } from '../../src/lib/capture/video'
+import {
+	canonicalVideoUrl,
+	isVideoFileUrl,
+	videoKindFor,
+	withinImageSourceLimit,
+	withinVideoLimit,
+	youtubeWatchUrlFrom,
+} from '../../src/lib/capture/video'
 
 describe('video URL resolution', () => {
 	it('canonicalises YouTube watch URLs, shorts and youtu.be', () => {
-		expect(youtubeWatchUrlFrom('https://www.youtube.com/watch?v=abc123&t=4')).toBe('https://www.youtube.com/watch?v=abc123')
-		expect(youtubeWatchUrlFrom('https://youtube.com/shorts/xyz99')).toBe('https://www.youtube.com/watch?v=xyz99')
-		expect(youtubeWatchUrlFrom('https://youtu.be/abc123?si=x')).toBe('https://www.youtube.com/watch?v=abc123')
+		expect(youtubeWatchUrlFrom('https://www.youtube.com/watch?v=abc123&t=4')).toBe(
+			'https://www.youtube.com/watch?v=abc123',
+		)
+		expect(youtubeWatchUrlFrom('https://youtube.com/shorts/xyz99')).toBe(
+			'https://www.youtube.com/watch?v=xyz99',
+		)
+		expect(youtubeWatchUrlFrom('https://youtu.be/abc123?si=x')).toBe(
+			'https://www.youtube.com/watch?v=abc123',
+		)
 		expect(youtubeWatchUrlFrom('https://example.com/watch?v=abc')).toBeNull()
 	})
 

@@ -1,7 +1,6 @@
 # Fact Check Extension Documentation
 
-> **Version 6.0.0 (v2):** Die Erweiterung nutzt jetzt einen eigenen Hintergrund-Koordinator (Entwurf/Ergebnis je Tab in `chrome.storage.session`, Medien in IndexedDB `fact-spreader-media`), einen Einstellungs-Tab (`options.html`) mit Endpunkt-, Rollen-, Sampling- und RAG-Verwaltung, fuenf Sprachen aus `chrome.i18n.getUILanguage()` oder optional ueberschrieben per `fs:ui.language`, Tailwind v4 und ein Schema-6-Migrationsverfahren mit `fs:*`-Schluesseln. Die alten `plan/`-Dokumente beschreiben den v2-Stand; diese Datei kann an einzelnen Stellen noch den v1-Stand beschreiben.
-
+> **Version 6.0.0:** Hintergrund-Koordinator mit Entwurf/Ergebnis je Tab in `chrome.storage.session`, Medien in IndexedDB (`fact-spreader-media`), Einstellungs-Tab (`options.html`), fünf UI-Sprachen, Tailwind v4, Svelte 5 und Schema-6-Migration (`fs:*`-Schlüssel). Technische Details für Entwickler stehen in `AGENTS.md`; die Dokumente unter `plan/` sind historische Planungsstände.
 
 ## Introduction
 

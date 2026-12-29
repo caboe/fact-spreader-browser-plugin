@@ -4,8 +4,16 @@ import { FakeProvider } from '../support/FakeProvider'
 import * as h from './helpers'
 
 async function scan(page: import('@playwright/test').Page) {
-	const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-	return results.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.map((n) => n.target) }))
+	const results = await new AxeBuilder({
+		page: page as unknown as ConstructorParameters<typeof AxeBuilder>[0]['page'],
+	})
+		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+		.analyze()
+	return results.violations.map((v) => ({
+		id: v.id,
+		impact: v.impact,
+		nodes: v.nodes.map((n) => n.target),
+	}))
 }
 
 test('popup and options pass an axe scan (level A and AA)', async () => {
@@ -18,7 +26,11 @@ test('popup and options pass an axe scan (level A and AA)', async () => {
 		const tabId = await h.getTabId(worker, provider.baseUrl)
 		const popup = await h.openPopup(context, extensionId, tabId)
 		await h.saveEndpoint(popup, h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions' }))
-		await h.send(popup, { type: 'updateDraft', tabId, patch: { input: { kind: 'text', text: 'Aussage', source: 'typed', edited: true } } })
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId,
+			patch: { input: { kind: 'text', text: 'Aussage', source: 'typed', edited: true } },
+		})
 		await popup.waitForTimeout(200)
 		expect(await scan(popup)).toEqual([])
 

@@ -53,7 +53,9 @@ export async function putMedia(record: MediaRecord): Promise<void> {
 export async function getMedia(id: string): Promise<MediaRecord | null> {
 	const db = await openDb()
 	try {
-		const result = await requestToPromise(db.transaction(MEDIA_STORE).objectStore(MEDIA_STORE).get(id))
+		const result = await requestToPromise(
+			db.transaction(MEDIA_STORE).objectStore(MEDIA_STORE).get(id),
+		)
 		return (result as MediaRecord | undefined) ?? null
 	} finally {
 		db.close()

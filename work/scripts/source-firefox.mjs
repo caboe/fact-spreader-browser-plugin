@@ -1,117 +1,162 @@
 import fs from 'fs'
 import path from 'path'
-import { execSync } from 'child_process'
+import { execFileSync } from 'child_process'
+import { fileURLToPath } from 'url'
 
-const ignorePatterns = [
+const excludedDirNames = new Set([
 	'node_modules',
-	'dist-',
 	'.git',
-	'.gitignore',
-	'.DS_Store',
-	'*.lock',
-	'package-lock.json',
-	'bun.lockb',
-	'source-firefox',
-	'README.FIREFOX.md',
-	'eslint.config.js',
-	'prettier',
-	'playwright.config.ts',
-	'WEB_STORE.md',
-	'.trae',
+	'.svelte-kit',
 	'doc',
 	'images',
 	'www',
-	'.npmrc',
-	'.typesafe-i18n.json',
-]
+	'conductor',
+	'.npm-cache',
+	'.tmp',
+	'test-results',
+	'coverage',
+])
 
-function shouldIgnore(filePath) {
-	const normalizedPath = filePath.replace(/\\/g, '/')
-	return ignorePatterns.some((pattern) => {
-		if (pattern.endsWith('/')) {
-			return normalizedPath.includes(pattern)
-		} else if (pattern.includes('*')) {
-			const regex = new RegExp('^' + pattern.replace(/\*/g, '.*') + '$')
-			return regex.test(path.basename(normalizedPath)) || regex.test(normalizedPath)
+const excludedFileNames = new Set([
+	'.gitignore',
+	'.npmrc',
+	'playwright.config.ts',
+	'eslint.config.js',
+	'WEB_STORE.md',
+	'README.FIREFOX.md',
+	'tests/config.ts',
+	'package-lock.json',
+	'.DS_Store',
+])
+
+/**
+ * Path-based ignore check: directory patterns match whole path segments,
+ * never via a bare endsWith(pattern) that leaks excluded files.
+ */
+export function shouldIgnore(filePath) {
+	const normalized = String(filePath).replace(/\\/g, '/').replace(/^\/+/, '')
+	if (!normalized) return true
+	const segments = normalized.split('/')
+	const dirs = segments.slice(0, -1)
+	for (const dir of dirs) {
+		if (
+			excludedDirNames.has(dir) ||
+			dir.startsWith('dist-') ||
+			dir.startsWith('release-') ||
+			dir.startsWith('source-firefox')
+		) {
+			return true
 		}
-		return normalizedPath === pattern || normalizedPath.endsWith(pattern)
-	})
+	}
+	const base = segments[segments.length - 1]
+	if (excludedFileNames.has(normalized) || excludedFileNames.has(base)) return true
+	if (base.startsWith('source-firefox-') || base.startsWith('release-')) return true
+	if (base.endsWith('.zip') || base.endsWith('.log')) return true
+	return false
 }
 
-const readmeContent = `# Firefox Extension Source Code Submission
+const rootConfigFiles = new Set([
+	'package.json',
+	'bun.lockb',
+	'bun.lock',
+	'tsconfig.json',
+	'svelte.config.js',
+	'vite.config.ts',
+	'vite.options.config.ts',
+	'vite.scripts.config.ts',
+	'.typesafe-i18n.json',
+	'vitest.config.ts',
+	'index.html',
+])
+
+export function isSourceArchiveFile(filePath) {
+	const p = String(filePath).replace(/\\/g, '/')
+	if (shouldIgnore(p)) return false
+	return (
+		p.startsWith('src/') ||
+		p.startsWith('public/') ||
+		p.startsWith('tests/') ||
+		rootConfigFiles.has(p)
+	)
+}
+
+export const readmeContent = `# Firefox Extension Source Code Submission
 
 ## Build Instructions
 
 ### Prerequisites
-- Node.js >= 18.0.0
-- npm >= 9.0.0 or bun >= 1.0.0
+- bun >= 1.0.0
+- Node.js >= 20.0.0 (required by Vite/Svelte tooling invoked through bun)
 - Operating System: macOS, Windows, or Linux
 
-### Build Steps
+### Build Steps (all commands use bun)
 
-1. Install dependencies:
+1. Install the exact pinned dependencies from the included lockfile:
+
    \`\`\`bash
-   npm install
-   # or
-   bun install
+   bun install --frozen-lockfile
    \`\`\`
 
 2. Build the Firefox extension:
+
    \`\`\`bash
    bun run build:firefox
    \`\`\`
 
-   This creates the extension in the \`dist-firefox/\` directory.
+   The build script runs \`svelte-kit sync\` (generating \`.svelte-kit/tsconfig.json\`)
+   automatically before Vite builds. If building any script target manually,
+   run \`bunx svelte-kit sync\` first.
 
-3. The built extension files are in \`dist-firefox/\`.
+3. The unpacked Firefox extension is written to \`dist-firefox/\`
+   (\`public/manifest.firefox.json\` becomes \`dist-firefox/manifest.json\`).
 
 ## Source Code Structure
 
 - \`src/\` - Source TypeScript/Svelte files
 - \`public/\` - Static assets and manifest files
-- \`vite.config.ts\` - Build configuration
-- \`vite.scripts.config.ts\` - Script build configuration
-- \`package.json\` - Project dependencies and scripts
+- \`vite.config.ts\`, \`vite.options.config.ts\`, \`vite.scripts.config.ts\` - Build configurations
+- \`package.json\`, \`bun.lockb\` - Dependencies and pinned lockfile
 `
 
-const readmeFile = 'README.FIREFOX.md'
-const zipFile = `source-firefox-${new Date().toISOString().split('T')[0]}.zip`
+export function buildFirefoxSourceArchive(cwd = process.cwd()) {
+	const readmeFile = 'README.FIREFOX.md'
+	const zipFile = `source-firefox-${new Date().toISOString().split('T')[0]}.zip`
+	const readmePath = path.join(cwd, readmeFile)
+	const zipPath = path.join(cwd, zipFile)
 
-fs.writeFileSync(readmeFile, readmeContent)
+	fs.writeFileSync(readmePath, readmeContent)
+	try {
+		const gitOutput = execFileSync(
+			'git',
+			['ls-files', '--cached', '--others', '--exclude-standard'],
+			{
+				cwd,
+				encoding: 'utf8',
+			},
+		)
+		const files = [
+			...new Set(
+				gitOutput
+					.split('\n')
+					.map((f) => f.trim())
+					.filter((f) => isSourceArchiveFile(f) && fs.existsSync(path.join(cwd, f))),
+			),
+		].sort()
+		files.push(readmeFile)
 
-try {
-	const gitOutput = execSync('git ls-files', { cwd: process.cwd() })
-	const allFiles = gitOutput
-		.toString()
-		.trim()
-		.split('\n')
-		.filter((f) => f && !shouldIgnore(f))
-
-	const sourceFiles = allFiles.filter(
-		(f) =>
-			f.startsWith('src/') ||
-			f.startsWith('public/') ||
-			f.includes('config') ||
-			f.includes('package') ||
-			f.includes('tsconfig') ||
-			f.includes('tailwind') ||
-			f.includes('postcss') ||
-			f.includes('svelte') ||
-			f.includes('vite') ||
-			f.startsWith('tests/') ||
-			f === 'index.html',
-	)
-
-	sourceFiles.push(readmeFile)
-
-	const filesToZip = sourceFiles.join(' ')
-	console.log(`Creating ${zipFile} with ${sourceFiles.length} files...`)
-
-	execSync(`zip -r ${zipFile} ${filesToZip}`, { stdio: 'inherit' })
-
-	console.log(`Created ${zipFile}`)
-} finally {
-	if (fs.existsSync(readmeFile)) {
-		fs.unlinkSync(readmeFile)
+		// Always create a fresh zip: removed files must not linger in an existing archive.
+		fs.rmSync(zipPath, { force: true })
+		execFileSync('zip', ['-q', '-r', zipPath, ...files], { cwd, stdio: 'inherit' })
+		return { zipPath, count: files.length }
+	} finally {
+		if (fs.existsSync(readmePath)) fs.unlinkSync(readmePath)
 	}
+}
+
+const invokedAsScript =
+	process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+
+if (invokedAsScript) {
+	const { zipPath, count } = buildFirefoxSourceArchive(process.cwd())
+	console.log(`Created ${zipPath} with ${count} files`)
 }

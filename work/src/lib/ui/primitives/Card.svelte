@@ -3,6 +3,9 @@
 	let { children, selected = false }: { children?: Snippet; selected?: boolean } = $props()
 </script>
 
-<section class="fs-card" style={selected ? 'border-color: var(--focus); background: var(--surface-selected)' : undefined}>
+<section
+	class="fs-card"
+	style={selected ? 'border-color: var(--focus); background: var(--surface-selected)' : undefined}
+>
 	{@render children?.()}
 </section>

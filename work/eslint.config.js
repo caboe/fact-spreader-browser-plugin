@@ -29,6 +29,14 @@ export default ts.config(
 		},
 	},
 	{
-		ignores: ['build/', '.svelte-kit/', 'dist-chrome/', 'dist-firefox/'],
+		ignores: [
+			'build/',
+			'.svelte-kit/',
+			'dist-chrome/',
+			'dist-firefox/',
+			'release-*/',
+			'src/i18n/i18n-*.ts',
+			'src/i18n/formatters.ts',
+		],
 	},
 )

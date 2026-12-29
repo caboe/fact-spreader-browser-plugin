@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte'
 	import { t } from '../i18n'
+	import { isInsecureRemoteHttpUrl } from './localAccess'
 	import type { FsRagEndpoints, RagEndpoint, RagMode } from '../../model/types'
 
 	const modes: RagMode[] = ['local', 'global', 'hybrid', 'naive', 'mix']
@@ -48,6 +49,12 @@
 		}
 		if (new Set(titles).size !== titles.length) {
 			error = 'rag.duplicate'
+			return
+		}
+		if (
+			cleaned.some((entry) => isInsecureRemoteHttpUrl(entry.url)) &&
+			!confirm(t('endpoint.insecureHttpConfirm'))
+		) {
 			return
 		}
 		if (await onsave({ list: JSON.parse(JSON.stringify(cleaned)) as RagEndpoint[] })) {

@@ -1,10 +1,5 @@
 /// <reference types="chrome" />
 
-import en from './i18n/en'
-import de from './i18n/de'
-import es from './i18n/es'
-import fr from './i18n/fr'
-import pt from './i18n/pt'
 import { Coordinator } from './lib/run/coordinator'
 import { SessionStore } from './lib/storage/session'
 import {
@@ -14,37 +9,24 @@ import {
 	writeSettingsKey,
 } from './lib/storage/local'
 import { migrate } from './lib/model/migrate'
-import type {
-	ApiError,
-	ErrorCode,
-	InputPart,
-	PageSelectionSegment,
-	Snapshot,
-} from './lib/model/types'
-import { isProtocolRequest, type ProtocolRequest } from './lib/messages/protocol'
+import type { ApiError, InputPart, PageSelectionSegment, Snapshot } from './lib/model/types'
+import {
+	isAllowedBackgroundSender,
+	isProtocolRequest,
+	type ProtocolRequest,
+} from './lib/messages/protocol'
 import { deleteMedia, deleteMediaForTab, getMedia, putMedia } from './lib/storage/media'
 import { KEYS, isUiLanguage, newId } from './lib/model/schema'
 import { fetchModelList, findEndpointDraft, testEndpoint } from './lib/run/providers/models'
 import { IMAGE_SOURCE_MAX_BYTES } from './lib/capture/video'
-import { initLocaleSync } from './lib/ui/i18n'
+import { initLocaleSync, resolveUiLocale, translate } from './lib/ui/i18n'
 import {
 	chromeContentBridge,
 	isAllowedTabUrl,
 	sendToContentScript,
 } from './lib/capture/contentScript'
 
-type Locale = 'en' | 'de' | 'es' | 'fr' | 'pt'
-
-function getTranslations(language?: string) {
-	const uiLang = language && language !== 'auto' ? language : chrome.i18n.getUILanguage()
-	if (uiLang.startsWith('de')) return de
-	if (uiLang.startsWith('es')) return es
-	if (uiLang.startsWith('fr')) return fr
-	if (uiLang.startsWith('pt')) return pt
-	return en
-}
-
-let L = getTranslations()
+let menuLocale = resolveUiLocale('auto', chrome.i18n.getUILanguage())
 const localArea = chromeLocalArea()
 const session = new SessionStore(chromeSessionArea())
 
@@ -120,6 +102,11 @@ const coordinator = new Coordinator(
 )
 
 const ready = (async () => {
+	try {
+		await chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })
+	} catch {
+		// setAccessLevel not supported (e.g. older Firefox): local storage stays browser-managed
+	}
 	await initLocaleSync()
 	try {
 		await migrate({ get: (keys) => localArea.get(keys), set: (items) => localArea.set(items) })
@@ -136,7 +123,7 @@ async function syncContextMenuLanguage(): Promise<void> {
 	try {
 		const raw = await localArea.get([KEYS.ui])
 		const ui = raw[KEYS.ui] as { language?: unknown } | undefined
-		L = getTranslations(isUiLanguage(ui?.language) ? ui.language : 'auto')
+		menuLocale = resolveUiLocale(isUiLanguage(ui?.language) ? ui.language : 'auto')
 		updateContextMenus()
 	} catch (error) {
 		console.error('Could not sync context menu language', error)
@@ -151,12 +138,12 @@ function updateContextMenus(): void {
 	chrome.contextMenus.removeAll(() => {
 		chrome.contextMenus.create({
 			id: 'select-content',
-			title: `🎯 ${L.contextMenuSelectContent}`,
+			title: `🎯 ${translate(menuLocale, 'contextMenu.selectContent')}`,
 			contexts: ['all'],
 		})
 		chrome.contextMenus.create({
 			id: 'select-context',
-			title: `📌 ${L.contextMenuSelectContext}`,
+			title: `📌 ${translate(menuLocale, 'contextMenu.selectContext')}`,
 			contexts: ['all'],
 		})
 	})
@@ -191,13 +178,17 @@ function selectionSignature(text: string, imageSrcs: string[]): string {
 }
 
 /** Records the current page selection so it is not offered as an extra takeover prompt. */
-async function suppressCurrentPageSelection(tabId: number): Promise<void> {
-	const result = await sendToContentScript(chromeContentBridge, tabId, {
-		type: 'capture:getSelection',
-	})
+async function suppressCurrentPageSelection(tabId: number, frameId?: number): Promise<void> {
+	const result = await sendToContentScript(
+		chromeContentBridge,
+		tabId,
+		{ type: 'capture:getSelection' },
+		frameId,
+	)
 	if (!result.ok) return
 	const response = result.response as
-		{ ok?: boolean; text?: string; imageSrcs?: string[] } | undefined
+		| { ok?: boolean; text?: string; imageSrcs?: string[] }
+		| undefined
 	if (!response?.ok) return
 	const text = typeof response.text === 'string' ? response.text : ''
 	const imageSrcs = Array.isArray(response.imageSrcs)
@@ -519,6 +510,8 @@ async function scaleImageBlob(blob: Blob): Promise<Blob> {
 	const canvas = new OffscreenCanvas(width, height)
 	const context = canvas.getContext('2d')
 	if (!context) throw new Error('no 2d context')
+	context.fillStyle = '#ffffff'
+	context.fillRect(0, 0, width, height)
 	context.drawImage(bitmap, 0, 0, width, height)
 	bitmap.close?.()
 	return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })
@@ -591,7 +584,8 @@ async function handleContextMenu(
 	const role = info.menuItemId === 'select-context' ? 'context' : 'input'
 	regionPickRoles.set(tabId, role)
 	await savePickRole(REGION_PICK_STORAGE_KEY, tabId, role)
-	const started = await sendToContent(tabId, { type: 'capture:startRegionPick', role })
+	const frameId = info.frameId && info.frameId > 0 ? info.frameId : undefined
+	const started = await sendToContent(tabId, { type: 'capture:startRegionPick', role }, frameId)
 	if (!started.ok) {
 		regionPickRoles.delete(tabId)
 		await savePickRole(REGION_PICK_STORAGE_KEY, tabId, null)
@@ -609,8 +603,12 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 	})()
 })
 
-async function sendToContent(tabId: number, message: unknown): Promise<{ ok: true } | ApiError> {
-	const result = await sendToContentScript(chromeContentBridge, tabId, message)
+async function sendToContent(
+	tabId: number,
+	message: unknown,
+	frameId?: number,
+): Promise<{ ok: true } | ApiError> {
+	const result = await sendToContentScript(chromeContentBridge, tabId, message, frameId)
 	if (!result.ok) return { ok: false, code: result.code }
 	return { ok: true }
 }
@@ -770,7 +768,6 @@ async function handle(
 		case 'capture:startImagePick':
 		case 'capture:stopImagePick':
 		case 'capture:startRegionPick':
-		case 'capture:resolveVideo':
 			return { ok: false, code: 'UNSUPPORTED' } satisfies ApiError
 		case 'capture:regionPicked': {
 			if (sender.tab?.id === undefined) return { ok: false, code: 'NO_TAB' } satisfies ApiError
@@ -794,7 +791,7 @@ async function handle(
 							imageSrcsFromSegments(segments),
 							sourceUrl,
 						)
-			await suppressCurrentPageSelection(tabId)
+			await suppressCurrentPageSelection(tabId, sender.frameId)
 			const failedImages = applied.ok && 'failedImages' in applied ? (applied.failedImages ?? 0) : 0
 			if (!applied.ok || failedImages > 0) flagTabBadge(tabId)
 			await openPopupOrBadge(tabId, role === 'context')
@@ -819,13 +816,15 @@ async function handle(
 	}
 }
 
-function isApiError(value: unknown): value is ApiError {
-	return typeof value === 'object' && value !== null && (value as { ok?: unknown }).ok === false
-}
+const extensionBaseUrl = chrome.runtime.getURL('')
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
 	if (!isProtocolRequest(message)) return false
 	if (sender.id !== chrome.runtime.id) return false
+	if (!isAllowedBackgroundSender(message, sender, chrome.runtime.id, extensionBaseUrl)) {
+		sendResponse({ ok: false, code: 'UNSUPPORTED' } satisfies ApiError)
+		return true
+	}
 	void (async () => {
 		await ready
 		try {

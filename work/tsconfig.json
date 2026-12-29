@@ -5,7 +5,7 @@
 		"target": "ESNext",
 		"useDefineForClassFields": true,
 		"lib": ["DOM", "ESNext"],
-		"allowJs": false,
+		"allowJs": true,
 		"skipLibCheck": true,
 		"esModuleInterop": true,
 		"allowSyntheticDefaultImports": true,
@@ -19,6 +19,6 @@
 		"jsx": "preserve",
 		"types": ["chrome", "node"]
 	},
-	"include": ["src/**/*.d.ts", "src/**/*", "public/**/*"],
+	"include": ["src/**/*.d.ts", "src/**/*", "public/**/*", "tests/**/*"],
 	"exclude": ["node_modules"]
 }

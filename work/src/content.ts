@@ -36,43 +36,10 @@ export function getSelectionText(): string {
 	return selectionFromInput(document.activeElement)
 }
 
-function youtubeWatchUrl(): string | null {
-	const host = location.hostname.replace(/^www\./, '')
-	if (host === 'youtu.be') {
-		const id = location.pathname.slice(1).split('/')[0]
-		return id ? 'https://www.youtube.com/watch?v=' + id : null
-	}
-	if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
-		const url = new URL(location.href)
-		const v = url.searchParams.get('v')
-		if (v) return 'https://www.youtube.com/watch?v=' + v
-		const shorts = /^\/shorts\/([^/?#]+)/.exec(url.pathname)
-		if (shorts) return 'https://www.youtube.com/watch?v=' + shorts[1]
-	}
-	return null
-}
-
-function firstVideoSource(): string | null {
-	for (const video of Array.from(document.querySelectorAll('video'))) {
-		const current = video.currentSrc || video.src
-		if (current && /^https?:/.test(current)) return current
-	}
-	const og = document.querySelector('meta[property="og:video"]')?.getAttribute('content') ?? ''
-	if (/^https?:/.test(og)) return og
-	return null
-}
-
-function resolveVideo(): { url: string; kind: 'youtube' | 'file' } | null {
-	const youtube = youtubeWatchUrl()
-	if (youtube) return { url: youtube, kind: 'youtube' }
-	const direct = firstVideoSource()
-	if (direct) return { url: direct, kind: 'file' }
-	return null
-}
-
 async function imageToDataUrl(src: string): Promise<string | null> {
 	try {
 		const response = await fetch(src, { credentials: 'omit' })
+		if (!response.ok) return null
 		const blob = await response.blob()
 		const bitmap = await createImageBitmap(blob)
 		const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height))
@@ -82,7 +49,13 @@ async function imageToDataUrl(src: string): Promise<string | null> {
 		canvas.width = width
 		canvas.height = height
 		const context = canvas.getContext('2d')
-		if (!context) return null
+		if (!context) {
+			bitmap.close?.()
+			return null
+		}
+		// White background so transparent images do not turn black on JPEG export.
+		context.fillStyle = '#ffffff'
+		context.fillRect(0, 0, width, height)
 		context.drawImage(bitmap, 0, 0, width, height)
 		bitmap.close?.()
 		return canvas.toDataURL('image/jpeg', JPEG_QUALITY)
@@ -110,7 +83,7 @@ function hidePickHint(): void {
 }
 
 function pickClickHandler(event: MouseEvent): void {
-	if (!pickActive) return
+	if (!pickActive || !event.isTrusted) return
 	const target = event.target as Element | null
 	const img = target?.closest?.('img') as HTMLImageElement | null
 	if (!img) return
@@ -233,7 +206,7 @@ function extractRegion(el: Element): {
 }
 
 function regionMouseDownHandler(event: MouseEvent): void {
-	if (!regionPickActive) return
+	if (!regionPickActive || !event.isTrusted) return
 	if (event.button !== 0) return
 	event.preventDefault()
 	event.stopPropagation()
@@ -248,7 +221,7 @@ function regionMouseMoveHandler(event: MouseEvent): void {
 }
 
 function regionMouseUpHandler(event: MouseEvent): void {
-	if (!regionPickActive || event.button !== 0) return
+	if (!regionPickActive || !event.isTrusted || event.button !== 0) return
 	event.preventDefault()
 	event.stopPropagation()
 	event.stopImmediatePropagation()
@@ -383,22 +356,6 @@ if (!globalScope.__factSpreaderContentLoaded) {
 						url: location.href,
 						title: document.title,
 					})
-					return false
-				}
-				case 'capture:resolveVideo': {
-					const video = resolveVideo()
-					if (!video) {
-						sendResponse({ ok: false, code: 'NO_VIDEO' })
-					} else {
-						sendResponse({
-							ok: true,
-							kind: 'video',
-							url: video.url,
-							videoKind: video.kind,
-							pageUrl: location.href,
-							title: document.title,
-						})
-					}
 					return false
 				}
 				case 'capture:startImagePick':

@@ -3,7 +3,13 @@ import { migrate, buildMigration } from '../../src/lib/model/migrate'
 import { KEYS, SCHEMA_VERSION } from '../../src/lib/model/schema'
 import { MemoryStorageArea } from '../support/MemoryStorageArea'
 import { basicRoles } from '../../src/lib/prompt/roleTemplate'
-import type { FsDefaults, FsEndpoints, FsRagEndpoints, FsRoles, FsUi } from '../../src/lib/model/types'
+import type {
+	FsDefaults,
+	FsEndpoints,
+	FsRagEndpoints,
+	FsRoles,
+	FsUi,
+} from '../../src/lib/model/types'
 
 function oldData(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 	return {
@@ -18,22 +24,62 @@ function oldData(overrides: Record<string, unknown> = {}): Record<string, unknow
 			useRag: true,
 		}),
 		endpoints: JSON.stringify({
-			selected: { title: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', apiKey: 'sk-old', model: 'm1', canProcessImages: true },
+			selected: {
+				title: 'OpenRouter',
+				url: 'https://openrouter.ai/api/v1/chat/completions',
+				apiKey: 'sk-old',
+				model: 'm1',
+				canProcessImages: true,
+			},
 			list: [
-				{ title: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', apiKey: 'sk-old', model: 'm1', canProcessImages: true },
-				{ title: 'Claude', url: 'https://api.anthropic.com/v1/messages', apiKey: 'k2', model: 'claude', canProcessImages: false, apiType: 'anthropic', rolePlacement: 'inline' },
+				{
+					title: 'OpenRouter',
+					url: 'https://openrouter.ai/api/v1/chat/completions',
+					apiKey: 'sk-old',
+					model: 'm1',
+					canProcessImages: true,
+				},
+				{
+					title: 'Claude',
+					url: 'https://api.anthropic.com/v1/messages',
+					apiKey: 'k2',
+					model: 'claude',
+					canProcessImages: false,
+					apiType: 'anthropic',
+					rolePlacement: 'inline',
+				},
 			],
 			lastUsed: 'Claude',
 		}),
-		apiRequest: JSON.stringify({ range: 999, state: 'FINISHED', rolePlacement: 'system', showAiHint: true }),
+		apiRequest: JSON.stringify({
+			range: 999,
+			state: 'FINISHED',
+			rolePlacement: 'system',
+			showAiHint: true,
+		}),
 		modelParams: JSON.stringify({
 			temperature: { value: 0.3, enabled: true },
 			top_p: { value: 0.8, enabled: false },
 			frequency_penalty: { value: 0, enabled: true },
 			presence_penalty: { value: 0.2, enabled: true },
 		}),
-		customRoles: JSON.stringify({ customRoles: [{ id: 'custom-1', role: 'eigene Rolle' }, { id: 'scientist', role: 'überschrieben' }] }),
-		ragEndpoints: JSON.stringify({ list: [{ title: 'Wissen', url: 'http://localhost:8000/rag/query', apiKey: '', mode: 'hybrid', top_k: 5 }] }),
+		customRoles: JSON.stringify({
+			customRoles: [
+				{ id: 'custom-1', role: 'eigene Rolle' },
+				{ id: 'scientist', role: 'überschrieben' },
+			],
+		}),
+		ragEndpoints: JSON.stringify({
+			list: [
+				{
+					title: 'Wissen',
+					url: 'http://localhost:8000/rag/query',
+					apiKey: '',
+					mode: 'hybrid',
+					top_k: 5,
+				},
+			],
+		}),
 		hasSeenIntroduction: 'false',
 		popupState: '"DEFAULT"',
 		factCheckExtensionTheme: '"dark"',

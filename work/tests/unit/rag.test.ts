@@ -8,7 +8,9 @@ function sseBody(text: string): ReadableStream<Uint8Array> {
 	const encoder = new TextEncoder()
 	return new ReadableStream({
 		start(controller) {
-			controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"' + text + '"}}]}\n\n'))
+			controller.enqueue(
+				encoder.encode('data: {"choices":[{"delta":{"content":"' + text + '"}}]}\n\n'),
+			)
 			controller.enqueue(encoder.encode('data: [DONE]\n\n'))
 			controller.close()
 		},
@@ -20,11 +22,27 @@ async function setupWithRag(ragUrl: string) {
 	local.data[KEYS.endpoints] = {
 		selectedId: 'e1',
 		lastUsedId: 'e1',
-		list: [{ id: 'e1', title: 'T', url: 'https://api.example.com/v1/chat/completions', apiKey: 'k', model: 'm', models: null, modelMode: 'manual', canProcessImages: true, canProcessVideo: false, rolePlacement: 'system', apiType: 'openai' }],
+		list: [
+			{
+				id: 'e1',
+				title: 'T',
+				url: 'https://api.example.com/v1/chat/completions',
+				apiKey: 'k',
+				model: 'm',
+				models: null,
+				modelMode: 'manual',
+				canProcessImages: true,
+				canProcessVideo: false,
+				rolePlacement: 'system',
+				apiType: 'openai',
+			},
+		],
 	}
 	local.data[KEYS.roles] = { custom: [], overrides: {} }
 	local.data[KEYS.defaults] = { ...defaultDefaults(), useRag: true, ragEndpointIds: ['r1'] }
-	local.data[KEYS.ragEndpoints] = { list: [{ id: 'r1', title: 'Wissen', url: ragUrl, apiKey: 'rk', mode: 'hybrid', top_k: 3 }] }
+	local.data[KEYS.ragEndpoints] = {
+		list: [{ id: 'r1', title: 'Wissen', url: ragUrl, apiKey: 'rk', mode: 'hybrid', top_k: 3 }],
+	}
 	local.data[KEYS.ui] = { hasSeenIntroduction: true }
 	local.data[KEYS.meta] = { schemaVersion: 6, migratedFrom: null, migratedAt: 1 }
 	const session = new SessionStore(new MemoryStorageArea())
@@ -61,7 +79,11 @@ describe('RAG stage', () => {
 		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
 		expect(calls.length).toBe(2)
 		expect(calls[0].url).toBe('https://rag.example.com/rag/query')
-		expect(JSON.parse(String(calls[0].init?.body))).toEqual({ query: 'Welche Erde?', mode: 'hybrid', top_k: 3 })
+		expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+			query: 'Welche Erde?',
+			mode: 'hybrid',
+			top_k: 3,
+		})
 		expect((calls[0].init?.headers as Record<string, string>)['X-API-Key']).toBe('rk')
 		expect(String(calls[1].init?.body)).toContain('RAG-Kontext')
 		expect(session.getDraft(1)?.result?.warnings).toEqual([])
@@ -72,11 +94,36 @@ describe('RAG stage', () => {
 		local.data[KEYS.endpoints] = {
 			selectedId: 'e1',
 			lastUsedId: 'e1',
-			list: [{ id: 'e1', title: 'T', url: 'https://api.example.com/v1/chat/completions', apiKey: 'k', model: 'm', models: null, modelMode: 'manual', canProcessImages: true, canProcessVideo: false, rolePlacement: 'system', apiType: 'openai' }],
+			list: [
+				{
+					id: 'e1',
+					title: 'T',
+					url: 'https://api.example.com/v1/chat/completions',
+					apiKey: 'k',
+					model: 'm',
+					models: null,
+					modelMode: 'manual',
+					canProcessImages: true,
+					canProcessVideo: false,
+					rolePlacement: 'system',
+					apiType: 'openai',
+				},
+			],
 		}
 		local.data[KEYS.roles] = { custom: [], overrides: {} }
 		local.data[KEYS.defaults] = { ...defaultDefaults(), useRag: true, ragEndpointIds: ['r1'] }
-		local.data[KEYS.ragEndpoints] = { list: [{ id: 'r1', title: 'Wissen', url: 'https://rag.example.com/rag/query', apiKey: '', mode: 'hybrid', top_k: 3 }] }
+		local.data[KEYS.ragEndpoints] = {
+			list: [
+				{
+					id: 'r1',
+					title: 'Wissen',
+					url: 'https://rag.example.com/rag/query',
+					apiKey: '',
+					mode: 'hybrid',
+					top_k: 3,
+				},
+			],
+		}
 		local.data[KEYS.ui] = { hasSeenIntroduction: true }
 		local.data[KEYS.meta] = { schemaVersion: 6, migratedFrom: null, migratedAt: 1 }
 		const session = new SessionStore(new MemoryStorageArea())

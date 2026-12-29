@@ -21,7 +21,6 @@ import type {
 	Role,
 	RunError,
 	RunResult,
-	RunState,
 	Sampling,
 	SamplingParam,
 	UiLanguage,

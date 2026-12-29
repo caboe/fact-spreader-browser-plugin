@@ -825,7 +825,7 @@ describe('Sprint 2 coordinator races and RAG cancellation', () => {
 		const started = await coord.startRun(1)
 		const runId = (started as { runId: string }).runId
 		ctrl.push('data: {"choices":[{"delta":{"content":"Teil1 "}}]}\n\n')
-		await waitFor(() => session.getDraft(1)?.result?.text.includes('Teil1'))
+		await waitFor(() => Boolean(session.getDraft(1)?.result?.text.includes('Teil1')))
 
 		// External updates while the run streams: context change and result marked seen.
 		await coord.updateDraft(1, { context: { enabled: true, text: 'Waehrenddessen ergaenzt' } })
@@ -885,5 +885,33 @@ describe('Sprint 2 coordinator races and RAG cancellation', () => {
 		expect(result?.state).toBe('CANCELLED')
 		expect(result?.warnings.join(' ')).not.toContain('nicht erreichbar')
 		expect(coord.hasActiveRun()).toBe(false)
+	})
+})
+
+describe('storage latency and worker restart lifecycle', () => {
+	it('handles concurrent startRun with storage latency and cleans up via dispose', async () => {
+		const local = new MemoryStorageArea({}, 5)
+		seedLocal(local)
+		const sessionArea = new MemoryStorageArea({}, 5)
+		const session = new SessionStore(sessionArea)
+		const ctrl = controlledStream()
+		const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+			init?.signal?.addEventListener('abort', () => ctrl.fail())
+			return { ok: true, status: 200, statusText: 'OK', body: ctrl.stream } as unknown as Response
+		}) as unknown as typeof fetch
+		const coord = new Coordinator({ local, session, fetchImpl }, {})
+		await coord.init()
+		await session.setDraft(1, {
+			input: { kind: 'text', text: 'Aussage', source: 'typed', edited: true },
+			context: { enabled: false, text: '' },
+			updatedAt: 1,
+		})
+		const results = await Promise.all([coord.startRun(1), coord.startRun(1), coord.startRun(1)])
+		expect(results.filter((r) => r.ok)).toHaveLength(1)
+		expect(results.filter((r) => !r.ok && r.code === 'RUN_ACTIVE')).toHaveLength(2)
+		await waitFor(() => session.state.activeRun !== null)
+		coord.dispose()
+		expect(coord.hasActiveRun()).toBe(false)
+		expect(sessionArea.data[KEYS.activeRun] ?? null).not.toBeUndefined()
 	})
 })

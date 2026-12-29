@@ -98,6 +98,10 @@ const dict: Record<string, string> = {
 	'role.restore': 'Restore default',
 	'role.restoreConfirm': 'Restore the default text? This discards your changes.',
 	'role.deleteConfirm': 'Delete this role?',
+	'role.idRequired': 'The role ID must not be empty.',
+	'role.idDuplicate':
+		'This role ID is already in use or belongs to a built-in role. Please choose a unique ID.',
+	'endpoint.invalidMaxTokens': 'Max. tokens must be a positive number.',
 	'answer.section': 'Answer',
 	'answer.wordCount': 'Approximate answer length (words, 3–500)',
 	'answer.defaultRole': 'Default role',
@@ -147,6 +151,7 @@ const dict: Record<string, string> = {
 	'popup.result': 'Result',
 	'popup.noResult': 'No check yet.',
 	'popup.running': 'Check running',
+	'popup.truncated': 'The answer was cut off by the token limit (incomplete).',
 	'popup.emptyHint':
 		'Select something directly on the page, or right-click and choose “Select content” or “Select context” to open the selection mode.',
 	'popup.pickActive': 'Image picking active – click an image on the page.',

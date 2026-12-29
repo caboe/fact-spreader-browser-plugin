@@ -99,6 +99,10 @@ const dict: Record<string, string> = {
 	'role.restore': 'Restaurar predefinição',
 	'role.restoreConfirm': 'Restaurar o texto predefinido? As suas alterações serão perdidas.',
 	'role.deleteConfirm': 'Eliminar este papel?',
+	'role.idRequired': 'O ID do papel não pode estar vazio.',
+	'role.idDuplicate':
+		'Este ID de papel já está em uso ou pertence a um papel integrado. Escolha um ID único.',
+	'endpoint.invalidMaxTokens': 'Os máx. tokens devem ser um número positivo.',
 	'answer.section': 'Resposta',
 	'answer.wordCount': 'Comprimento aproximado da resposta (palavras, 3–500)',
 	'answer.defaultRole': 'Papel predefinido',
@@ -149,6 +153,7 @@ const dict: Record<string, string> = {
 	'popup.result': 'Resultado',
 	'popup.noResult': 'Ainda não há verificação.',
 	'popup.running': 'Verificação em curso',
+	'popup.truncated': 'A resposta foi cortada pelo limite de tokens (incompleta).',
 	'popup.emptyHint':
 		'Seleciona algo diretamente na página ou clica com o botão direito em «Selecionar conteúdo» ou «Selecionar contexto» para abrir o modo de seleção.',
 	'popup.pickActive': 'Seleção de imagem ativa – clique numa imagem da página.',

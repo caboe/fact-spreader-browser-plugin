@@ -100,6 +100,10 @@ const dict: Record<string, string> = {
 	'role.restore': 'Rétablir la valeur par défaut',
 	'role.restoreConfirm': 'Rétablir le texte par défaut ? Vos modifications seront perdues.',
 	'role.deleteConfirm': 'Supprimer ce rôle ?',
+	'role.idRequired': "L'identifiant du rôle ne doit pas être vide.",
+	'role.idDuplicate':
+		'Cet identifiant de rôle est déjà utilisé ou correspond à un rôle intégré. Choisissez un identifiant unique.',
+	'endpoint.invalidMaxTokens': 'Le nombre maximal de tokens doit être un nombre positif.',
 	'answer.section': 'Réponse',
 	'answer.wordCount': 'Longueur approximative de la réponse (mots, 3–500)',
 	'answer.defaultRole': 'Rôle par défaut',
@@ -150,6 +154,7 @@ const dict: Record<string, string> = {
 	'popup.result': 'Résultat',
 	'popup.noResult': 'Aucune vérification pour l’instant.',
 	'popup.running': 'Vérification en cours',
+	'popup.truncated': 'La réponse a été coupée par la limite de jetons (incomplète).',
 	'popup.emptyHint':
 		'Sélectionne du contenu directement sur la page ou fais un clic droit sur « Sélectionner du contenu » ou « Sélectionner comme contexte » pour ouvrir le mode de sélection.',
 	'popup.pickActive': 'Sélection d’image active – cliquez sur une image de la page.',

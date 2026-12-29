@@ -66,15 +66,31 @@ export function parseDataUrl(dataUrl: string): { mimeType: string; data: string 
 	return { mimeType: match[1] || 'application/octet-stream', data: match[2] ?? '' }
 }
 
+function clampFinite(value: unknown, min: number, max: number): number | undefined {
+	if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+	return Math.min(max, Math.max(min, value))
+}
+
+/** Clamps enabled sampling params to provider-accepted ranges (Anthropic temperature/top_p 0..1, penalties -2..2). */
 export function samplingParams(sampling: Sampling, apiType: ApiType): Record<string, number> {
 	const out: Record<string, number> = {}
-	if (sampling.temperature.enabled) out.temperature = sampling.temperature.value
-	if (sampling.top_p.enabled) out.top_p = sampling.top_p.value
+	const temperature = clampFinite(sampling.temperature.value, 0, apiType === 'anthropic' ? 1 : 2)
+	if (sampling.temperature.enabled && temperature !== undefined) out.temperature = temperature
+	const topP = clampFinite(sampling.top_p.value, 0, 1)
+	if (sampling.top_p.enabled && topP !== undefined) out.top_p = topP
 	if (apiType !== 'anthropic') {
-		if (sampling.frequency_penalty.enabled) out.frequency_penalty = sampling.frequency_penalty.value
-		if (sampling.presence_penalty.enabled) out.presence_penalty = sampling.presence_penalty.value
+		const frequency = clampFinite(sampling.frequency_penalty.value, -2, 2)
+		if (sampling.frequency_penalty.enabled && frequency !== undefined)
+			out.frequency_penalty = frequency
+		const presence = clampFinite(sampling.presence_penalty.value, -2, 2)
+		if (sampling.presence_penalty.enabled && presence !== undefined) out.presence_penalty = presence
 	}
 	return out
+}
+
+/** OpenAI o-series and GPT-5 reasoning models reject sampling params and max_tokens. */
+export function isOpenAiReasoningModel(model: string): boolean {
+	return /^(?:openai\/)?(?:gpt-5|o1|o3|o4)/i.test(model.trim())
 }
 
 function isLocalHostname(host: string): boolean {
@@ -368,12 +384,14 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 			}
 		}
 		const generationConfig: Record<string, unknown> = {}
-		if (sampling.temperature.enabled) generationConfig.temperature = sampling.temperature.value
-		if (sampling.top_p.enabled) generationConfig.topP = sampling.top_p.value
-		if (sampling.frequency_penalty.enabled)
-			generationConfig.frequencyPenalty = sampling.frequency_penalty.value
-		if (sampling.presence_penalty.enabled)
-			generationConfig.presencePenalty = sampling.presence_penalty.value
+		const geminiSampling = samplingParams(sampling, 'gemini')
+		if (geminiSampling.temperature !== undefined)
+			generationConfig.temperature = geminiSampling.temperature
+		if (geminiSampling.top_p !== undefined) generationConfig.topP = geminiSampling.top_p
+		if (geminiSampling.frequency_penalty !== undefined)
+			generationConfig.frequencyPenalty = geminiSampling.frequency_penalty
+		if (geminiSampling.presence_penalty !== undefined)
+			generationConfig.presencePenalty = geminiSampling.presence_penalty
 		if (options.maxTokens && options.maxTokens > 0)
 			generationConfig.maxOutputTokens = options.maxTokens
 		if (options.thinkingMode !== 'default') {
@@ -447,10 +465,17 @@ export function buildPayload(options: PayloadOptions): BuiltPayload {
 	}
 	body.messages = messages
 	body.stream = true
-	// OpenAI reasoning models reject non-default sampling parameters with 400.
-	const skipSampling = thinkingMode === 'on' && originOf(url) === 'https://api.openai.com'
+	// OpenAI reasoning models (and requests sending reasoning_effort) reject sampling parameters.
+	const reasoningModel = isOpenAiReasoningModel(model)
+	const skipSampling =
+		reasoningModel ||
+		body.reasoning_effort !== undefined ||
+		(thinkingMode === 'on' && originOf(url) === 'https://api.openai.com')
 	if (!skipSampling) Object.assign(body, samplingParams(sampling, 'openai'))
-	if (options.maxTokens && options.maxTokens > 0) body.max_tokens = options.maxTokens
+	if (options.maxTokens && options.maxTokens > 0) {
+		if (reasoningModel) body.max_completion_tokens = options.maxTokens
+		else body.max_tokens = options.maxTokens
+	}
 	return {
 		url,
 		init: {

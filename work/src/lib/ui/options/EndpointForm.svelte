@@ -27,13 +27,15 @@
 		endpoint: Endpoint
 		isNew?: boolean
 		existingTitles?: string[]
-		onsave: (endpoint: Endpoint) => Promise<void> | void
+		onsave: (endpoint: Endpoint) => Promise<boolean> | boolean
 		oncancel: () => void
 		ondelete?: () => void
 	} = $props()
 
 	let form = $state<Endpoint>(untrack(() => JSON.parse(JSON.stringify(endpoint))))
-	let maxTokensText = $state(untrack(() => (endpoint.maxTokens ? String(endpoint.maxTokens) : '')))
+	let maxTokensText = $state<string | number | null>(
+		untrack(() => (endpoint.maxTokens ? String(endpoint.maxTokens) : '')),
+	)
 	let modelsUrlText = $state(untrack(() => endpoint.modelsUrl ?? ''))
 	let message = $state('')
 	let errorKey = $state('')
@@ -185,31 +187,43 @@
 
 	async function save(): Promise<void> {
 		errorKey = ''
-		const title = form.title.trim()
-		const url = form.url.trim()
-		if (!title || !url) {
-			errorKey = 'error.EMPTY_INPUT'
-			return
+		message = ''
+		try {
+			const title = form.title.trim()
+			const url = form.url.trim()
+			if (!title || !url) {
+				errorKey = 'error.EMPTY_INPUT'
+				return
+			}
+			if (existingTitles.includes(title)) {
+				errorKey = 'endpoint.duplicate'
+				return
+			}
+			const maxTokensRaw = String(maxTokensText ?? '').trim()
+			let maxTokens: number | undefined = undefined
+			if (maxTokensRaw !== '') {
+				const n = Number(maxTokensRaw)
+				if (!Number.isFinite(n) || n < 1) {
+					errorKey = 'endpoint.invalidMaxTokens'
+					return
+				}
+				maxTokens = Math.max(1, Math.round(n))
+			}
+			const next: Endpoint = {
+				...form,
+				title,
+				url,
+				model: form.model.trim(),
+				apiKey: form.apiKey.trim(),
+				apiType: form.apiType,
+				modelsUrl: modelsUrlText.trim() || undefined,
+				maxTokens,
+				canProcessVideo: form.apiType === 'gemini' ? form.canProcessVideo : false,
+			}
+			if (await onsave(next)) message = t('common.saved')
+		} catch {
+			errorKey = 'STORAGE_ERROR'
 		}
-		if (existingTitles.includes(title)) {
-			errorKey = 'endpoint.duplicate'
-			return
-		}
-		const maxTokens =
-			maxTokensText.trim() === '' ? undefined : Math.max(1, Math.round(Number(maxTokensText)))
-		const next: Endpoint = {
-			...form,
-			title,
-			url,
-			model: form.model.trim(),
-			apiKey: form.apiKey.trim(),
-			apiType: form.apiType,
-			modelsUrl: modelsUrlText.trim() || undefined,
-			maxTokens: Number.isFinite(maxTokens) ? maxTokens : undefined,
-			canProcessVideo: form.apiType === 'gemini' ? form.canProcessVideo : false,
-		}
-		await onsave(next)
-		message = t('common.saved')
 	}
 </script>
 
@@ -455,7 +469,11 @@
 	{/if}
 
 	{#if errorKey}<p class="fs-error" role="alert" data-testid="endpoint-error">
-			{errorKey.startsWith('error.') ? t(errorKey) : t(errorKey)}
+			{t(
+				errorKey.startsWith('error.') || errorKey.startsWith('endpoint.')
+					? errorKey
+					: 'error.' + errorKey,
+			)}
 		</p>{/if}
 	{#if localTrouble && errorKey}
 		<p class="fs-muted fs-local-trouble" data-testid="local-trouble-hint">

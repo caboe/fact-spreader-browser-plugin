@@ -274,6 +274,49 @@ describe('payload', () => {
 	})
 })
 
+it('omits sampling params and uses max_completion_tokens for OpenAI reasoning models', () => {
+	for (const thinkingMode of ['off', 'on', 'default'] as const) {
+		const opts = {
+			...base('openai'),
+			model: 'gpt-5',
+			maxTokens: 1024,
+			thinkingMode,
+		}
+		const body = JSON.parse(String(buildPayload(opts).init.body))
+		expect(body).not.toHaveProperty('temperature')
+		expect(body).not.toHaveProperty('top_p')
+		expect(body).not.toHaveProperty('frequency_penalty')
+		expect(body).not.toHaveProperty('presence_penalty')
+		expect(body).not.toHaveProperty('max_tokens')
+		expect(body.max_completion_tokens).toBe(1024)
+		if (thinkingMode === 'off') expect(body.reasoning_effort).toBe('low')
+	}
+	for (const model of ['o1-mini', 'o3', 'o4-mini']) {
+		const body = JSON.parse(String(buildPayload({ ...base('openai'), model }).init.body))
+		expect(body).not.toHaveProperty('temperature')
+	}
+})
+
+it('clamps sampling parameters to provider-accepted ranges and ignores non-finite values', () => {
+	const sampling = defaultSampling()
+	sampling.temperature.value = 1.5
+	sampling.top_p.value = 1.5
+	sampling.frequency_penalty.value = 5
+	sampling.presence_penalty.value = -5
+
+	const anthropic = samplingParams(sampling, 'anthropic')
+	expect(anthropic).toEqual({ temperature: 1, top_p: 1 })
+
+	const openai = samplingParams(sampling, 'openai')
+	expect(openai).toEqual({ temperature: 1.5, top_p: 1, frequency_penalty: 2, presence_penalty: -2 })
+
+	sampling.temperature.value = NaN
+	sampling.top_p.value = null as unknown as number
+	const partial = samplingParams(sampling, 'openai')
+	expect(partial).not.toHaveProperty('temperature')
+	expect(partial).not.toHaveProperty('top_p')
+})
+
 describe('context images in payload', () => {
 	const ctx = [{ mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,Q1RY' }]
 

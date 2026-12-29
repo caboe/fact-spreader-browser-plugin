@@ -186,7 +186,8 @@ export function isRagEndpoint(v: unknown): v is RagEndpoint {
 		typeof v.url === 'string' &&
 		typeof v.apiKey === 'string' &&
 		RAG_MODES.includes(v.mode as RagMode) &&
-		typeof v.top_k === 'number'
+		typeof v.top_k === 'number' &&
+		Number.isFinite(v.top_k)
 	)
 }
 
@@ -202,7 +203,14 @@ export function isFsRoles(v: unknown): v is FsRoles {
 	if (!isRecord(v) || !Array.isArray(v.custom) || !v.custom.every(isRole)) return false
 	if (!isRecord(v.overrides)) return false
 	if (!Object.values(v.overrides).every((x) => typeof x === 'string')) return false
-	return v.templateOverride === undefined || typeof v.templateOverride === 'string'
+	if (v.templateOverride !== undefined && typeof v.templateOverride !== 'string') return false
+	const seen = new Set<string>(basicRoles.map((role) => role.id))
+	for (const role of v.custom) {
+		const id = role.id.trim()
+		if (!id || seen.has(id)) return false
+		seen.add(id)
+	}
+	return true
 }
 
 export function isSamplingParam(v: unknown): v is SamplingParam {

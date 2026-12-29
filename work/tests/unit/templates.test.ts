@@ -5,6 +5,8 @@ import {
 	CLOUD_ENDPOINT_TEMPLATES,
 } from '../../src/lib/ui/options/templates'
 import { modelsUrlFor, sameOrigin } from '../../src/lib/run/providers/models'
+import { buildPayload } from '../../src/lib/run/payload'
+import { defaultSampling } from '../../src/lib/model/schema'
 
 describe('endpoint templates', () => {
 	it('has unique keys across local and cloud groups', () => {
@@ -58,6 +60,30 @@ describe('endpoint templates', () => {
 		expect(modelsUrlFor({ url: 'http://localhost:11434/api/chat', apiType: 'openai' })).toBe(
 			'http://localhost:11434/api/tags',
 		)
+	})
+
+	it('uses the OpenAI-compatible endpoint for Ollama so payloads match apiType', () => {
+		const ollama = LOCAL_ENDPOINT_TEMPLATES.find((t) => t.key === 'ollama')!
+		expect(ollama.url).toBe('http://localhost:11434/v1/chat/completions')
+		const body = JSON.parse(
+			String(
+				buildPayload({
+					apiType: ollama.apiType,
+					url: ollama.url,
+					model: ollama.model,
+					apiKey: '',
+					systemText: 'Sys',
+					userText: 'Hallo',
+					sampling: defaultSampling(),
+					rolePlacement: 'system',
+					input: { kind: 'text', text: 'Hallo', source: 'typed', edited: false },
+					media: { mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,AAAA' },
+					medias: [{ mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,AAAA' }],
+				}).init.body,
+			),
+		)
+		expect(typeof body.temperature).toBe('number')
+		expect(body.think).toBeUndefined()
 	})
 
 	it('marks only local templates with local: true', () => {

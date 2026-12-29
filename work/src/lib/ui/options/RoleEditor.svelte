@@ -9,7 +9,7 @@
 	import { missingPlaceholders } from '../../prompt/getSystemRole'
 	import type { FsRoles, Role } from '../../model/types'
 
-	let { roles, onsave }: { roles: FsRoles; onsave: (next: FsRoles) => Promise<void> | void } =
+	let { roles, onsave }: { roles: FsRoles; onsave: (next: FsRoles) => Promise<boolean> | boolean } =
 		$props()
 
 	let drafts = $state<Record<string, string>>(
@@ -32,8 +32,9 @@
 
 	async function saveBuiltin(id: string): Promise<void> {
 		message = ''
-		await onsave({ ...roles, overrides: { ...roles.overrides, [id]: drafts[id] } })
-		message = t('common.saved')
+		error = ''
+		const ok = await onsave({ ...roles, overrides: { ...roles.overrides, [id]: drafts[id] } })
+		if (ok) message = t('common.saved')
 	}
 
 	async function restoreBuiltin(id: string): Promise<void> {
@@ -41,18 +42,31 @@
 		const nextOverrides = { ...roles.overrides }
 		delete nextOverrides[id]
 		drafts[id] = basicRoles.find((role) => role.id === id)?.role ?? ''
-		await onsave({ ...roles, overrides: nextOverrides })
-		message = t('common.saved')
+		error = ''
+		message = ''
+		const ok = await onsave({ ...roles, overrides: nextOverrides })
+		if (ok) message = t('common.saved')
 	}
 
 	async function saveCustom(): Promise<void> {
 		error = ''
-		if (custom.some((role) => !role.id.trim())) {
-			error = 'error.INVALID_KEY'
+		message = ''
+		const cleaned = custom.map((role) => ({ ...role, id: role.id.trim() }))
+		if (cleaned.some((role) => !role.id)) {
+			error = 'role.idRequired'
 			return
 		}
-		await onsave({ ...roles, custom: JSON.parse(JSON.stringify(custom)) })
-		message = t('common.saved')
+		const builtinIds = new Set(basicRoles.map((role) => role.id))
+		const ids = cleaned.map((role) => role.id)
+		if (new Set(ids).size !== ids.length || ids.some((id) => builtinIds.has(id))) {
+			error = 'role.idDuplicate'
+			return
+		}
+		const next = { ...roles, custom: JSON.parse(JSON.stringify(cleaned)) as Role[] }
+		if (await onsave(next)) {
+			custom = cleaned
+			message = t('common.saved')
+		}
 	}
 
 	function addCustom(): void {
@@ -62,21 +76,32 @@
 
 	async function deleteCustom(index: number): Promise<void> {
 		if (!confirm(t('role.deleteConfirm'))) return
-		custom = custom.filter((_, i) => i !== index)
-		openPanels.delete('custom:' + index)
-		await onsave({ ...roles, custom: JSON.parse(JSON.stringify(custom)) })
+		error = ''
+		message = ''
+		const nextCustom = custom.filter((_, i) => i !== index)
+		const ok = await onsave({ ...roles, custom: JSON.parse(JSON.stringify(nextCustom)) as Role[] })
+		if (ok) {
+			custom = nextCustom
+			openPanels.delete('custom:' + index)
+		}
 	}
 
 	async function saveTemplate(): Promise<void> {
-		await onsave({ ...roles, templateOverride: templateText })
-		message = t('common.saved')
+		error = ''
+		message = ''
+		if (await onsave({ ...roles, templateOverride: templateText })) {
+			message = t('common.saved')
+		}
 	}
 
 	async function restoreTemplate(): Promise<void> {
 		if (!confirm(t('role.restoreConfirm'))) return
-		templateText = roleTemplate
-		await onsave({ ...roles, templateOverride: undefined })
-		message = t('common.saved')
+		error = ''
+		message = ''
+		if (await onsave({ ...roles, templateOverride: undefined })) {
+			templateText = roleTemplate
+			message = t('common.saved')
+		}
 	}
 </script>
 

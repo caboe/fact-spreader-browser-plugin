@@ -16,7 +16,7 @@ export const LOCAL_ENDPOINT_TEMPLATES: EndpointTemplate[] = [
 	{
 		key: 'ollama',
 		title: 'Ollama (Local)',
-		url: 'http://localhost:11434/api/chat',
+		url: 'http://localhost:11434/v1/chat/completions',
 		model: 'mistral-small',
 		apiType: 'openai',
 		rolePlacement: 'inline',

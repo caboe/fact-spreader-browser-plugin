@@ -98,6 +98,10 @@ const dict: Record<string, string> = {
 	'role.restore': 'Standard wiederherstellen',
 	'role.restoreConfirm': 'Standardtext wiederherstellen? Deine Änderungen gehen verloren.',
 	'role.deleteConfirm': 'Diese Rolle löschen?',
+	'role.idRequired': 'Die Rollen-ID darf nicht leer sein.',
+	'role.idDuplicate':
+		'Diese Rollen-ID ist bereits vergeben oder gehört zu einer eingebauten Rolle. Bitte wähle eine eindeutige ID.',
+	'endpoint.invalidMaxTokens': 'Max. Tokens muss eine positive Zahl sein.',
 	'answer.section': 'Antwort',
 	'answer.wordCount': 'Ungefähre Antwortlänge (Wörter, 3–500)',
 	'answer.defaultRole': 'Standardrolle',
@@ -149,6 +153,7 @@ const dict: Record<string, string> = {
 	'popup.result': 'Ergebnis',
 	'popup.noResult': 'Noch keine Prüfung.',
 	'popup.running': 'Prüfung läuft',
+	'popup.truncated': 'Die Antwort wurde wegen des Token-Limits gekürzt (unvollständig).',
 	'popup.emptyHint':
 		'Markiere direkt etwas auf der Seite oder öffne per Rechtsklick den Auswahlmodus über „Inhalt auswählen“ oder „Kontext auswählen“.',
 	'popup.pickActive': 'Bildauswahl aktiv – klicke ein Bild auf der Seite an.',

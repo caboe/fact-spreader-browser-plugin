@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { parseStreamData, readStream, StreamParseError } from '../../src/lib/run/stream'
+import {
+	parseStreamData,
+	readStream,
+	StreamParseError,
+	StreamProviderError,
+} from '../../src/lib/run/stream'
 
 async function collect(chunks: string[], apiType: 'openai' | 'anthropic' | 'gemini') {
 	const encoder = new TextEncoder()
@@ -65,11 +70,89 @@ describe('stream parser', () => {
 	})
 
 	it('ignores comments and other SSE fields', async () => {
-		const out = await collect(['event: x\n', ': ping\n', 'data: {"choices":[{"delta":{"content":"x"}}]}\n\n'], 'openai')
+		const out = await collect(
+			['event: x\n', ': ping\n', 'data: {"choices":[{"delta":{"content":"x"}}]}\n\n'],
+			'openai',
+		)
 		expect(out.text).toBe('x')
 	})
 
 	it('throws StreamParseError on malformed data lines', () => {
 		expect(() => parseStreamData('{kaputt', 'openai')).toThrow(StreamParseError)
+	})
+
+	it('throws StreamProviderError with the provider message on OpenAI, Anthropic and Gemini error events', async () => {
+		await expect(
+			collect(
+				[
+					'data: {"choices":[{"delta":{"content":"teil"}}]}\n\n',
+					'data: {"error":{"message":"Overloaded upstream","code":529}}\n\n',
+				],
+				'openai',
+			),
+		).rejects.toThrow('Overloaded upstream')
+
+		await expect(
+			collect(
+				[
+					'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n',
+				],
+				'anthropic',
+			),
+		).rejects.toThrow(StreamProviderError)
+
+		await expect(
+			collect(['data: {"error":{"code":400,"message":"API key not valid"}}\n\n'], 'gemini'),
+		).rejects.toThrow('API key not valid')
+	})
+
+	it('reports finish_reason length and cancels the reader on early terminal markers', async () => {
+		let cancelled = false
+		const encoder = new TextEncoder()
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(
+					encoder.encode(
+						'data: {"choices":[{"delta":{"content":"kurz"},"finish_reason":"length"}]}\n\n',
+					),
+				)
+			},
+			cancel() {
+				cancelled = true
+			},
+		})
+		let text = ''
+		const summary = await readStream(body, 'openai', (d) => (text += d.text ?? ''))
+		expect(text).toBe('kurz')
+		expect(summary).toEqual({ finishReason: 'length', completed: true })
+		expect(cancelled).toBe(true)
+	})
+
+	it('marks EOF without terminal event as incomplete and message_stop as complete', async () => {
+		const eof = await collect(['data: {"choices":[{"delta":{"content":"halb"}}]}\n\n'], 'openai')
+		expect(eof.text).toBe('halb')
+
+		const stream = (chunks: string[]) => {
+			const enc = new TextEncoder()
+			return new ReadableStream<Uint8Array>({
+				start(controller) {
+					for (const c of chunks) controller.enqueue(enc.encode(c))
+					controller.close()
+				},
+			})
+		}
+		const incomplete = await readStream(
+			stream(['data: {"choices":[{"delta":{"content":"halb"}}]}\n\n']),
+			'openai',
+			() => {},
+		)
+		expect(incomplete.completed).toBe(false)
+
+		const stop = await readStream(
+			stream(['data: {"type":"message_stop"}\n\n']),
+			'anthropic',
+			() => {},
+		)
+		expect(stop.completed).toBe(true)
 	})
 })

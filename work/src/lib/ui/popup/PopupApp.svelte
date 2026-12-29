@@ -7,6 +7,7 @@
 	import SourceLine from './SourceLine.svelte'
 	import MediaPreview from './MediaPreview.svelte'
 	import ConflictDialog from './ConflictDialog.svelte'
+	import { DEFAULT_ROLE_ID } from '../../model/schema'
 	import type { ActiveInput, Draft, Snapshot } from '../../model/types'
 	import { allRoles } from '../../prompt/getSystemRole'
 	import { currentLocale, onLocaleChange, t } from '../i18n'
@@ -27,6 +28,7 @@
 	let mediaById = $state<Record<string, string>>({})
 	let contextMediaById = $state<Record<string, string>>({})
 	let seenSent = $state('')
+	let starting = $state(false)
 	let refreshSeq = 0
 	let lastAutoApplySig = ''
 	let uiLocale = $state(currentLocale())
@@ -58,14 +60,24 @@
 
 	function draftTextValue(draft: Draft | null | undefined): string {
 		if (!draft) return ''
-		return draftHasImages(draft) ? (draft.manualText ?? '') : (draft.input.text ?? '')
+		if (draft.activeInput === 'manual') {
+			return draft.manualText ?? (draftHasImages(draft) ? '' : (draft.input.text ?? ''))
+		}
+		if (draftHasImages(draft)) return draft.manualText ?? ''
+		if (draftHasPageSelection(draft)) return draft.manualText ?? ''
+		return draft.input.text ?? ''
 	}
 
-	function textPatch(value: string, withImages: boolean) {
-		if (withImages) {
+	function textPatch(value: string) {
+		if (draftHasPageSelection(snapshot?.draft)) {
+			// Keep the original page selection in input.text; manual input lives in manualText.
 			return { manualText: value, activeInput: 'manual' as ActiveInput }
 		}
-		return { input: { text: value, edited: true } }
+		return {
+			manualText: value,
+			activeInput: 'manual' as ActiveInput,
+			input: { text: value, edited: true },
+		}
 	}
 
 	function showError(code: string): void {
@@ -195,12 +207,11 @@
 			saveTimer = null
 		}
 		if (tabId === null) return
-		const withImages = draftHasImages(snapshot?.draft)
 		syncedText = text
 		await chrome.runtime.sendMessage({
 			type: 'updateDraft',
 			tabId,
-			patch: textPatch(text, withImages),
+			patch: textPatch(text),
 		})
 	}
 
@@ -244,25 +255,23 @@
 
 	async function setActiveInput(mode: ActiveInput): Promise<void> {
 		if (tabId === null || isActiveHere) return
-		if (saveTimer) await flushText()
-		await chrome.runtime.sendMessage({
+		if (saveTimer || text !== syncedText) await flushText()
+		const draft = snapshot?.draft
+		const patch: { activeInput: ActiveInput; manualText?: string } = { activeInput: mode }
+		if (mode === 'manual' && draft && draft.manualText === undefined) {
+			patch.manualText = draftHasImages(draft) ? '' : (draft.input.text ?? '')
+		}
+		const response = await chrome.runtime.sendMessage({
 			type: 'updateDraft',
 			tabId,
-			patch: { activeInput: mode },
+			patch,
 		})
-		const nextText = mode === 'manual' ? draftTextValue(snapshot?.draft) : ''
-		if (mode === 'selection') {
-			text = ''
-			syncedText = ''
-		} else if (nextText !== text) {
-			text = nextText
-			syncedText = nextText
-		}
+		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')
 		await refresh()
 	}
 
 	async function requestStart(): Promise<void> {
-		if (tabId === null) return
+		if (starting || tabId === null) return
 		const active = snapshot?.activeRun
 		if (active) {
 			showRunConflict = true
@@ -272,16 +281,21 @@
 	}
 
 	async function start(): Promise<void> {
-		if (tabId === null) return
-		notice = ''
-		if (saveTimer || text !== syncedText) await flushText()
-		if (contextSaveTimer || contextText !== syncedContext) await flushContext()
-		const response = await chrome.runtime.sendMessage({ type: 'startRun', tabId })
-		if (!response?.ok) {
-			if (response?.code === 'RUN_ACTIVE') showRunConflict = true
-			else showError(response?.code ?? 'STORAGE_ERROR')
+		if (tabId === null || starting) return
+		starting = true
+		try {
+			notice = ''
+			if (saveTimer || text !== syncedText) await flushText()
+			if (contextSaveTimer || contextText !== syncedContext) await flushContext()
+			const response = await chrome.runtime.sendMessage({ type: 'startRun', tabId })
+			if (!response?.ok) {
+				if (response?.code === 'RUN_ACTIVE') showRunConflict = true
+				else showError(response?.code ?? 'STORAGE_ERROR')
+			}
+			await refresh()
+		} finally {
+			starting = false
 		}
-		await refresh()
 	}
 
 	async function cancel(): Promise<void> {
@@ -475,13 +489,15 @@
 	})
 	const showSelectionOffer = $derived(Boolean(selection && !slotEmpty && !selectionApplied))
 	const thinking = $derived(snapshot?.draft?.thinking === true)
-	const selectedRoleId = $derived(snapshot?.settings.defaults.roleId ?? '')
 	const roleOptions = $derived.by(() => {
 		const roles = snapshot?.settings.roles
-		const list = allRoles(roles ?? { custom: [], overrides: {} }).map((role) => role.id)
-		if (selectedRoleId && !list.includes(selectedRoleId)) list.push(selectedRoleId)
-		return list
+		return [...new Set(allRoles(roles ?? { custom: [], overrides: {} }).map((role) => role.id))]
 	})
+	const selectedRoleId = $derived(
+		roleOptions.includes(snapshot?.settings.defaults.roleId ?? '')
+			? (snapshot?.settings.defaults.roleId ?? DEFAULT_ROLE_ID)
+			: (roleOptions[0] ?? DEFAULT_ROLE_ID),
+	)
 	const contextWordCount = $derived(contextText.trim() ? contextText.trim().split(/\s+/).length : 0)
 	const contextIds = $derived(contextImageIds(snapshot?.draft))
 	const contextSummaryMeta = $derived.by(() => {
@@ -880,7 +896,7 @@
 							{t('popup.emptyHint')}
 						</p>
 					{:else}
-						<Button testid="popup-check-btn" onclick={() => void requestStart()}
+						<Button testid="popup-check-btn" disabled={starting} onclick={() => void requestStart()}
 							>{t('popup.check')}</Button
 						>
 						<Button variant="ghost" testid="popup-reset-btn" onclick={() => void reset()}

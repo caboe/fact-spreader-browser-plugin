@@ -28,7 +28,12 @@ export class FakeProvider {
 			req.on('end', () => {
 				const body = Buffer.concat(chunks).toString('utf8')
 				const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-				this.requests.push({ method: req.method ?? 'GET', url: url.pathname, headers: req.headers, body })
+				this.requests.push({
+					method: req.method ?? 'GET',
+					url: url.pathname,
+					headers: req.headers,
+					body,
+				})
 				if (this.failStatus !== null) {
 					res.writeHead(this.failStatus, { 'content-type': 'application/json' })
 					res.end(JSON.stringify({ error: 'fake failure' }))
@@ -56,12 +61,21 @@ export class FakeProvider {
 		const path = url.pathname
 		if (path === '/test-page') {
 			res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-			res.end('<!doctype html><html><head><title>Testseite</title></head><body><p id="claim">Die Erde ist rund.</p><img id="pic" src="/test-image.png" alt="Testbild" width="10" height="10"></body></html>')
+			res.end(
+				'<!doctype html><html><head><title>Testseite</title></head><body><p id="claim">Die Erde ist rund.</p><img id="pic" src="/test-image.png" alt="Testbild" width="10" height="10"></body></html>',
+			)
 			return
 		}
 		if (path === '/test-image.png') {
-			const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
-			res.writeHead(200, { 'content-type': 'image/png', 'content-length': png.length, 'access-control-allow-origin': '*' })
+			const png = Buffer.from(
+				'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+				'base64',
+			)
+			res.writeHead(200, {
+				'content-type': 'image/png',
+				'content-length': png.length,
+				'access-control-allow-origin': '*',
+			})
 			res.end(png)
 			return
 		}
@@ -84,7 +98,7 @@ export class FakeProvider {
 		if (path.startsWith('/v1beta/models/') && path.endsWith(':streamGenerateContent')) {
 			this.sse(res, [
 				'data: {"candidates":[{"content":{"parts":[{"text":"Gemini "}]}}]}\n\n',
-				'data: {"candidates":[{"content":{"parts":[{"text":"antwortet."}]}}]}\n\n',
+				'data: {"candidates":[{"content":{"parts":[{"text":"antwortet."}]},"finishReason":"STOP"}]}\n\n',
 			])
 			return
 		}
@@ -113,7 +127,10 @@ export class FakeProvider {
 	}
 
 	json(res: http.ServerResponse, status: number, data: unknown): void {
-		res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*' })
+		res.writeHead(status, {
+			'content-type': 'application/json',
+			'access-control-allow-origin': '*',
+		})
 		res.end(JSON.stringify(data))
 	}
 

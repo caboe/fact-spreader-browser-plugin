@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { Coordinator } from '../../src/lib/run/coordinator'
 import { SessionStore } from '../../src/lib/storage/session'
 import { MemoryStorageArea } from '../support/MemoryStorageArea'
-import { KEYS, defaultDefaults } from '../../src/lib/model/schema'
+import { DEFAULT_ROLE_ID, KEYS, defaultDefaults } from '../../src/lib/model/schema'
 import type { Endpoint } from '../../src/lib/model/types'
+import { resolveEffectiveInput } from '../../src/lib/run/coordinator'
 
 function makeEndpoint(over: Partial<Endpoint> = {}): Endpoint {
 	return {
@@ -209,7 +210,7 @@ describe('run coordinator', () => {
 
 	it('updates, resets and marks results as seen', async () => {
 		const fetchImpl = vi.fn(async () =>
-			sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\n']),
+			sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\n', 'data: [DONE]\n\n']),
 		) as unknown as typeof fetch
 		const { coord, session } = await setup(fetchImpl)
 		await coord.updateDraft(1, {
@@ -628,5 +629,166 @@ describe('interleaved page selection payload', () => {
 			(m) => m.role === 'user',
 		)!.content
 		expect(content.map((p) => p.type)).toEqual(['text', 'image_url', 'text', 'image_url'])
+	})
+
+	it('allows only one startRun among parallel calls and keeps the run cancellable', async () => {
+		const ctrl = controlledStream()
+		const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+			init?.signal?.addEventListener('abort', () => ctrl.fail())
+			return { ok: true, status: 200, statusText: 'OK', body: ctrl.stream } as unknown as Response
+		}) as unknown as typeof fetch
+		const { coord, session } = await setup(fetchImpl)
+		const [a, b] = await Promise.all([coord.startRun(1), coord.startRun(1)])
+		const results = [a, b]
+		expect(results.filter((r) => r.ok)).toHaveLength(1)
+		expect(results.filter((r) => !r.ok && r.code === 'RUN_ACTIVE')).toHaveLength(1)
+		await waitFor(() => session.state.activeRun !== null)
+		expect(fetchImpl).toHaveBeenCalledTimes(1)
+		const activeRunId = session.state.activeRun!.runId
+		expect(await coord.cancelRun(activeRunId)).toEqual({ ok: true })
+		expect(session.getDraft(1)?.result?.state).toBe('CANCELLED')
+		expect(coord.hasActiveRun()).toBe(false)
+	})
+
+	it('sends valid OpenAI gpt-5 payloads with default settings and finishes', async () => {
+		const bodies: Record<string, unknown>[] = []
+		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			bodies.push(JSON.parse(String(init?.body)))
+			return sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const endpoint = makeEndpoint({
+			url: 'https://api.openai.com/v1/chat/completions',
+			model: 'gpt-5',
+			maxTokens: 2048,
+		})
+		const { coord, session } = await setup(fetchImpl, endpoint)
+		expect((await coord.startRun(1)).ok).toBe(true)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		expect(bodies[0].reasoning_effort).toBe('low')
+		expect(bodies[0].max_completion_tokens).toBe(2048)
+		expect(bodies[0]).not.toHaveProperty('max_tokens')
+		expect(bodies[0]).not.toHaveProperty('temperature')
+		expect(bodies[0]).not.toHaveProperty('top_p')
+	})
+
+	it('treats provider stream error events, empty streams, HTML and early EOF as ERROR instead of FINISHED', async () => {
+		const cases: { name: string; chunks?: string[]; response?: Response; detail?: string }[] = [
+			{
+				name: 'openai error event after partial text',
+				chunks: [
+					'data: {"choices":[{"delta":{"content":"teil"}}]}\n\n',
+					'data: {"error":{"message":"Upstream kaputt"}}\n\n',
+				],
+				detail: 'Upstream kaputt',
+			},
+			{
+				name: 'empty stream with DONE',
+				chunks: ['data: [DONE]\n\n'],
+			},
+			{
+				name: 'EOF without terminal event',
+				chunks: ['data: {"choices":[{"delta":{"content":"unfertig"}}]}\n\n'],
+			},
+			{
+				name: 'HTML maintenance page',
+				response: new Response('<!doctype html><html><body>Wartung</body></html>', {
+					status: 200,
+					headers: { 'content-type': 'text/html; charset=utf-8' },
+				}),
+			},
+		]
+		for (const c of cases) {
+			const fetchImpl = vi.fn(
+				async () => c.response ?? sseResponse(c.chunks!),
+			) as unknown as typeof fetch
+			const { coord, session } = await setup(fetchImpl)
+			expect((await coord.startRun(1)).ok).toBe(true)
+			await waitFor(() => session.getDraft(1)?.result?.state === 'ERROR' && !coord.hasActiveRun())
+			expect(session.getDraft(1)?.result?.error?.code).toBe('BAD_RESPONSE')
+			if (c.detail) expect(session.getDraft(1)?.result?.error?.detail).toBe(c.detail)
+			expect(coord.hasActiveRun()).toBe(false)
+		}
+	})
+
+	it('surfaces Anthropic mid-stream error events as ERROR with provider detail', async () => {
+		const fetchImpl = vi.fn(async () =>
+			sseResponse([
+				'data: {"type":"message_start","message":{"content":[]}}\n\n',
+				'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n',
+			]),
+		) as unknown as typeof fetch
+		const { coord, session } = await setup(fetchImpl, makeEndpoint({ apiType: 'anthropic' }))
+		await coord.startRun(1)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'ERROR')
+		expect(session.getDraft(1)?.result?.error).toEqual({
+			code: 'BAD_RESPONSE',
+			detail: 'Overloaded',
+		})
+	})
+
+	it('marks truncated responses (finish_reason length / max_tokens) as partial with a warning', async () => {
+		const fetchImpl = vi.fn(async () =>
+			sseResponse([
+				'data: {"choices":[{"delta":{"content":"Teilantwort"}}]}\n\n',
+				'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n',
+			]),
+		) as unknown as typeof fetch
+		const { coord, session } = await setup(fetchImpl)
+		await coord.startRun(1)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		const result = session.getDraft(1)!.result!
+		expect(result.text).toBe('Teilantwort')
+		expect(result.partial).toBe(true)
+		expect(result.warnings.length).toBeGreaterThan(0)
+	})
+
+	it('keeps selection text intact across manual edits and sends according to activeInput', async () => {
+		const bodies: Record<string, unknown>[] = []
+		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			bodies.push(JSON.parse(String(init?.body)))
+			return sseResponse(['data: {"choices":[{"delta":{"content":"OK"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const { coord, session } = await setup(fetchImpl)
+
+		await coord.pageSelectionFromContent(
+			1,
+			'Originale Auswahl auf der Seite',
+			'https://example.com',
+		)
+		expect(session.getDraft(1)?.activeInput).toBe('selection')
+
+		await coord.updateDraft(1, { activeInput: 'manual', manualText: 'Meine eigene Fassung' })
+		expect(session.getDraft(1)?.input.text).toBe('Originale Auswahl auf der Seite')
+		expect((await coord.startRun(1)).ok).toBe(true)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		expect((bodies[0].messages as { content: unknown }[])[1].content).toBe('Meine eigene Fassung')
+
+		await coord.updateDraft(1, { activeInput: 'selection' })
+		expect(resolveEffectiveInput(session.getDraft(1)!, makeEndpoint()).text).toBe(
+			'Originale Auswahl auf der Seite',
+		)
+		expect((await coord.startRun(1)).ok).toBe(true)
+		await waitFor(() => bodies.length === 2 && session.getDraft(1)?.result?.state === 'FINISHED')
+		expect((bodies[1].messages as { content: unknown }[])[1].content).toBe(
+			'Originale Auswahl auf der Seite',
+		)
+	})
+
+	it('falls back to the default role when defaults.roleId points to a deleted role', async () => {
+		let systemPrompt = ''
+		const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+			const body = JSON.parse(String(init?.body))
+			systemPrompt =
+				(body.messages as { role: string; content: string }[]).find((m) => m.role === 'system')
+					?.content ?? ''
+			return sseResponse(['data: {"choices":[{"delta":{"content":"OK"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const { coord, session, local } = await setup(fetchImpl)
+		local.data[KEYS.defaults] = { ...defaultDefaults(), roleId: 'deleted-custom-role' }
+		await coord.startRun(1)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		expect(session.getDraft(1)?.result?.roleName).toBe(DEFAULT_ROLE_ID)
+		expect(systemPrompt.length).toBeGreaterThan(100)
+		expect(systemPrompt).not.toContain('undefined')
 	})
 })

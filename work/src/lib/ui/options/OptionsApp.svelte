@@ -15,7 +15,8 @@
 		UI_LOCALES,
 		t,
 	} from '../i18n'
-	import { isUiLanguage } from '../../model/schema'
+	import { DEFAULT_ROLE_ID, isUiLanguage } from '../../model/schema'
+	import { allRoles } from '../../prompt/getSystemRole'
 	import type { Endpoint, FsDefaults, FsRagEndpoints, FsRoles, Settings } from '../../model/types'
 	import { emptyEndpoint } from './templates'
 
@@ -68,8 +69,8 @@
 		editingNew = false
 	}
 
-	async function saveEndpoint(endpoint: Endpoint): Promise<void> {
-		if (!settings) return
+	async function saveEndpoint(endpoint: Endpoint): Promise<boolean> {
+		if (!settings) return false
 		const exists = settings.endpoints.list.some((entry) => entry.id === endpoint.id)
 		const list = exists
 			? settings.endpoints.list.map((entry) => (entry.id === endpoint.id ? endpoint : entry))
@@ -77,6 +78,7 @@
 		const selectedId = settings.endpoints.selectedId ?? endpoint.id
 		const ok = await saveSettings('endpoints', { ...settings.endpoints, list, selectedId })
 		if (ok) editing = null
+		return ok
 	}
 
 	async function selectEndpoint(endpoint: Endpoint): Promise<void> {
@@ -100,16 +102,23 @@
 		if (editing?.id === endpoint.id) editing = null
 	}
 
-	async function saveRoles(next: FsRoles): Promise<void> {
-		await saveSettings('roles', next)
+	async function saveRoles(next: FsRoles): Promise<boolean> {
+		const currentDefaults = settings?.defaults
+		const ok = await saveSettings('roles', next)
+		if (!ok) return false
+		// Reset the default role if it was deleted or renamed in this save.
+		if (currentDefaults && !allRoles(next).some((role) => role.id === currentDefaults.roleId)) {
+			return saveSettings('defaults', { ...currentDefaults, roleId: DEFAULT_ROLE_ID })
+		}
+		return true
 	}
 
-	async function saveDefaults(next: FsDefaults): Promise<void> {
-		await saveSettings('defaults', next)
+	async function saveDefaults(next: FsDefaults): Promise<boolean> {
+		return saveSettings('defaults', next)
 	}
 
-	async function saveRag(next: FsRagEndpoints): Promise<void> {
-		await saveSettings('ragEndpoints', next)
+	async function saveRag(next: FsRagEndpoints): Promise<boolean> {
+		return saveSettings('ragEndpoints', next)
 	}
 
 	async function changeLanguage(value: string): Promise<void> {

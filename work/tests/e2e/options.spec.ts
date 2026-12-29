@@ -343,3 +343,85 @@ test('local endpoint form: Splash origin hint and failed test troubleshooting', 
 		await context.close()
 	}
 })
+
+test('max-tokens number input saves and clears without error, and role ids are validated and reset on delete', async () => {
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		page.on('dialog', (dialog) => void dialog.accept())
+		await page.goto('chrome-extension://' + extensionId + '/options.html')
+		await page.waitForSelector('[data-testid="options-title"]')
+
+		// 1. Typing and clearing maxTokens (Svelte 5 number binding -> number|null) never breaks save.
+		await page.click('[data-testid="endpoint-add"]')
+		await page.fill('[data-testid="endpoint-title"]', 'TokenTest')
+		await page.fill('[data-testid="endpoint-url"]', 'https://api.example.com/v1/chat/completions')
+		await page.fill('[data-testid="endpoint-model"]', 'gpt-5')
+		await page.fill('[data-testid="endpoint-max-tokens"]', '1024')
+		await page.click('[data-testid="endpoint-save"]')
+		await expect
+			.poll(async () => {
+				const s = await settingsOf(worker)
+				const list = (s.settings['fs:endpoints'] as { list: { maxTokens?: number }[] }).list
+				return list[0]?.maxTokens
+			})
+			.toBe(1024)
+
+		await page.click('[data-testid="endpoint-edit"]')
+		await page.fill('[data-testid="endpoint-max-tokens"]', '')
+		await page.click('[data-testid="endpoint-save"]')
+		await expect(page.locator('[data-testid="endpoint-form"]')).toHaveCount(0)
+		const endpointsState = await settingsOf(worker)
+		const savedEndpoint = (
+			(endpointsState.settings['fs:endpoints'] as { list: { maxTokens?: number }[] }).list[0] ?? {}
+		).maxTokens
+		expect(savedEndpoint).toBeUndefined()
+
+		// 2. Duplicate/built-in role ids and empty ids are rejected with role-specific errors.
+		const initialRoleId = await page.locator('[data-testid="default-role-select"]').inputValue()
+		await page.click('[data-testid="role-add"]')
+		await page.fill('#role-id-0', 'scientist')
+		await page.fill('#role-role-0', 'Kollision mit Builtin')
+		await page.click('[data-testid="role-save-custom"]')
+		await expect(page.locator('[data-testid="role-save-custom"]')).toBeVisible()
+		expect(await page.locator('[role="alert"]').allTextContents()).not.toContain(
+			'Der API-Schlüssel ist ungültig.',
+		)
+
+		await page.fill('#role-id-0', '')
+		await page.click('[data-testid="role-save-custom"]')
+		await page.fill('#role-id-0', '  custom-sprint  ')
+		await page.fill('#role-role-0', 'Eigene Rolle')
+		await page.click('[data-testid="role-save-custom"]')
+		await expect
+			.poll(async () => {
+				const s = await settingsOf(worker)
+				return (s.settings['fs:roles'] as { custom: { id: string }[] }).custom.map((r) => r.id)
+			})
+			.toEqual(['custom-sprint'])
+
+		// 3. Selecting the custom role and deleting it resets defaults.roleId to default.
+		await page.selectOption('[data-testid="default-role-select"]', 'custom-sprint')
+		await page.click('[data-testid="sampling-save"]')
+		await expect
+			.poll(async () => {
+				const s = await settingsOf(worker)
+				return (s.settings['fs:defaults'] as { roleId: string }).roleId
+			})
+			.toBe('custom-sprint')
+
+		await page.click(
+			'.fs-custom-role button:has-text("Löschen"), .fs-custom-role button:has-text("Delete")',
+		)
+		await expect
+			.poll(async () => {
+				const s = await settingsOf(worker)
+				const custom = (s.settings['fs:roles'] as { custom: { id: string }[] }).custom
+				const roleId = (s.settings['fs:defaults'] as { roleId: string }).roleId
+				return { customCount: custom.length, roleId }
+			})
+			.toEqual({ customCount: 0, roleId: initialRoleId })
+	} finally {
+		await context.close()
+	}
+})

@@ -27,7 +27,7 @@ import {
 	type PayloadOptions,
 	type ResolvedPart,
 } from './payload'
-import { readStream, StreamParseError } from './stream'
+import { readStream, StreamParseError, StreamProviderError } from './stream'
 import { t } from '../ui/i18n'
 import {
 	allRoles,
@@ -35,7 +35,7 @@ import {
 	effectiveTemplate,
 	findRole,
 } from '../prompt/getSystemRole'
-import type { LocalKey } from '../model/schema'
+import { DEFAULT_ROLE_ID, type LocalKey } from '../model/schema'
 
 export interface CoordinatorMedia {
 	dataUrl: string
@@ -124,11 +124,20 @@ export function resolveEffectiveInput(draft: Draft, endpoint: Endpoint): Effecti
 	if (input.kind === 'video') {
 		return { mode: 'video', text: input.text ?? '', mediaIds: [], imageSkipped: false }
 	}
+	if (draft.activeInput === 'manual') {
+		return {
+			mode: 'text',
+			text: draft.manualText ?? input.text ?? '',
+			mediaIds: [],
+			imageSkipped: false,
+		}
+	}
 	return { mode: 'text', text: input.text ?? '', mediaIds: [], imageSkipped: false }
 }
 
 export class Coordinator {
 	private current: CurrentRun | null = null
+	private starting = false
 	private opts: CoordinatorOptions
 
 	constructor(
@@ -211,7 +220,19 @@ export class Coordinator {
 	}
 
 	async startRun(tabId: number): Promise<Ok<{ runId: string }> | ApiError> {
-		if (this.deps.session.state.activeRun) return fail('RUN_ACTIVE')
+		if (this.starting || this.current || this.deps.session.state.activeRun) {
+			return fail('RUN_ACTIVE')
+		}
+		this.starting = true
+		try {
+			return await this.startRunLocked(tabId)
+		} finally {
+			this.starting = false
+		}
+	}
+
+	private async startRunLocked(tabId: number): Promise<Ok<{ runId: string }> | ApiError> {
+		if (this.current || this.deps.session.state.activeRun) return fail('RUN_ACTIVE')
 		const draft = this.deps.session.getDraft(tabId)
 		if (!draft) return fail('EMPTY_INPUT')
 		const settings = await this.settings()
@@ -226,14 +247,16 @@ export class Coordinator {
 
 		const runId = this.id()
 		const startedAt = this.now()
-		const role = findRole(settings.roles, settings.defaults.roleId)
+		const role =
+			findRole(settings.roles, settings.defaults.roleId) ??
+			findRole(settings.roles, DEFAULT_ROLE_ID)
 		const result: RunResult = {
 			runId,
 			state: 'LOADING',
 			text: '',
 			endpointTitle: endpoint.title,
 			model: endpoint.model,
-			roleName: role?.id ?? settings.defaults.roleId,
+			roleName: role?.id ?? DEFAULT_ROLE_ID,
 			startedAt,
 			partial: false,
 			seen: false,
@@ -264,7 +287,7 @@ export class Coordinator {
 			void this.heartbeat(current)
 		}, 20000)
 		this.change()
-		void this.execute(current, settings, endpoint, prepared.value)
+		void this.execute(current, settings, endpoint, prepared.value).catch(() => {})
 		return { ok: true, runId }
 	}
 
@@ -345,6 +368,7 @@ export class Coordinator {
 		state: RunState,
 		extra: Partial<RunResult> = {},
 	): Promise<void> {
+		if (this.current !== current) return
 		current.state = state
 		const result: RunResult = {
 			...current.snapshot,
@@ -396,18 +420,23 @@ export class Coordinator {
 		current: CurrentRun,
 		state: RunState,
 		error?: RunResult['error'],
+		extra: Partial<RunResult> = {},
 	): Promise<void> {
-		if (this.current !== current) return
 		if (current.heartbeatTimer) clearInterval(current.heartbeatTimer)
 		current.heartbeatTimer = null
-		await this.writeState(current, state, {
-			finishedAt: this.now(),
-			error,
-			partial: state === 'CANCELLED' || state === 'INTERRUPTED',
-		})
-		await this.setActiveRun(null)
-		this.current = null
-		this.change()
+		if (this.current !== current) return
+		try {
+			await this.writeState(current, state, {
+				finishedAt: this.now(),
+				error,
+				partial: state === 'CANCELLED' || state === 'INTERRUPTED',
+				...extra,
+			})
+			await this.setActiveRun(null)
+		} finally {
+			if (this.current === current) this.current = null
+			this.change()
+		}
 	}
 
 	private async execute(
@@ -427,7 +456,9 @@ export class Coordinator {
 				current.warnings.push(t('popup.contextImageSkipped'))
 			}
 			const template = effectiveTemplate(settings.roles)
-			const role = findRole(settings.roles, settings.defaults.roleId)
+			const role =
+				findRole(settings.roles, settings.defaults.roleId) ??
+				findRole(settings.roles, DEFAULT_ROLE_ID)
 			const contextText = draft.context.enabled ? draft.context.text : undefined
 			const systemText = assembleSystemPrompt(
 				template,
@@ -549,9 +580,14 @@ export class Coordinator {
 				await this.finish(current, 'ERROR', { code: 'BAD_RESPONSE' })
 				return
 			}
+			const contentType = response.headers?.get?.('content-type') ?? ''
+			if (contentType.toLowerCase().includes('text/html')) {
+				await this.finish(current, 'ERROR', { code: 'BAD_RESPONSE' })
+				return
+			}
 
 			await this.writeState(current, 'THINKING')
-			await readStream(response.body, endpoint.apiType, (delta) => {
+			const summary = await readStream(response.body, endpoint.apiType, (delta) => {
 				if (delta.text) {
 					if (current.state !== 'STREAMING') {
 						current.state = 'STREAMING'
@@ -562,7 +598,14 @@ export class Coordinator {
 				void this.persistProgress(current)
 			})
 			await this.persistProgress(current, true)
-			await this.finish(current, 'FINISHED')
+			if ((!current.text.trim() && !current.reasoning.trim()) || !summary.completed) {
+				await this.finish(current, 'ERROR', { code: 'BAD_RESPONSE' })
+				return
+			}
+			const finishReason = summary.finishReason?.toLowerCase() ?? ''
+			const truncated = finishReason === 'length' || finishReason === 'max_tokens'
+			if (truncated) current.warnings.push(t('popup.truncated'))
+			await this.finish(current, 'FINISHED', undefined, truncated ? { partial: true } : {})
 		} catch (error) {
 			if (this.current !== current) return
 			if (
@@ -573,7 +616,10 @@ export class Coordinator {
 				return
 			}
 			if (error instanceof StreamParseError) {
-				await this.finish(current, 'ERROR', { code: 'BAD_RESPONSE' })
+				await this.finish(current, 'ERROR', {
+					code: 'BAD_RESPONSE',
+					detail: error instanceof StreamProviderError ? error.message : undefined,
+				})
 				return
 			}
 			await this.finish(current, 'ERROR', {
@@ -657,12 +703,23 @@ export class Coordinator {
 			updatedAt: now,
 		}
 		const input: Input = { ...base.input, ...(patch.input ?? {}) }
+		let manualText = 'manualText' in patch ? patch.manualText : base.manualText
+		if (patch.manualText === undefined && patch.input?.text !== undefined) {
+			// Direct typed-text patches also update the manual slot so both stay consistent.
+			if (
+				patch.input.source === 'typed' ||
+				base.input.source !== 'selection' ||
+				base.activeInput === 'manual'
+			) {
+				manualText = patch.input.text
+			}
+		}
 		const draft: Draft = {
 			...base,
 			input,
 			context: { ...base.context, ...(patch.context ?? {}) },
 			thinking: patch.thinking ?? base.thinking ?? false,
-			manualText: 'manualText' in patch ? patch.manualText : base.manualText,
+			manualText,
 			activeInput: 'activeInput' in patch ? patch.activeInput : base.activeInput,
 			updatedAt: now,
 		}
@@ -1005,7 +1062,6 @@ export class Coordinator {
 			input,
 			context: previous?.context ?? { enabled: false, text: '' },
 			thinking: previous?.thinking ?? false,
-			manualText: '',
 			activeInput: 'selection',
 			updatedAt: now,
 		}

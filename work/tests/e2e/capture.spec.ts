@@ -525,3 +525,59 @@ test('interleaved text and images from an alternating page selection keep their 
 		await provider.stop()
 	}
 })
+
+test('manual edit of a text selection never overwrites the page selection, and double click starts one run', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		await page.evaluate(() => {
+			const range = document.createRange()
+			range.selectNodeContents(document.getElementById('claim')!)
+			const sel = window.getSelection()!
+			sel.removeAllRanges()
+			sel.addRange(range)
+		})
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+		await h.saveEndpoint(popup, h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions' }))
+		await expect(popup.locator('[data-testid="popup-page-text"]')).toContainText(
+			'Die Erde ist rund.',
+		)
+
+		await popup.click('[data-testid="popup-mode-manual"]')
+		await popup.fill('[data-testid="popup-input"]', 'Manuell verändert')
+		await expect
+			.poll(async () => (await draftOf(worker, tabId))?.manualText)
+			.toBe('Manuell verändert')
+
+		await popup.click('[data-testid="popup-mode-page"]')
+		await expect(popup.locator('[data-testid="popup-page-text"]')).toContainText(
+			'Die Erde ist rund.',
+		)
+		expect((await draftOf(worker, tabId))?.input.text).toBe('Die Erde ist rund.')
+
+		await popup.click('[data-testid="popup-mode-manual"]')
+		await expect(popup.locator('[data-testid="popup-input"]')).toHaveValue('Manuell verändert')
+		await popup.click('[data-testid="popup-mode-page"]')
+
+		const prevCount = provider.requests.filter((r) => r.url === '/v1/chat/completions').length
+		// Dispatch two clicks in the same tick to stress both popup and coordinator guards.
+		await popup.locator('[data-testid="popup-check-btn"]').evaluate((btn: HTMLButtonElement) => {
+			btn.click()
+			btn.click()
+		})
+		await expect.poll(async () => (await draftOf(worker, tabId))?.result?.state).toBe('FINISHED')
+		const chatCalls = provider.requests.filter((r) => r.url === '/v1/chat/completions')
+		expect(chatCalls.length - prevCount).toBe(1)
+		const body = JSON.parse(chatCalls[chatCalls.length - 1].body) as {
+			messages: { role: string; content: unknown }[]
+		}
+		expect(body.messages.find((m) => m.role === 'user')?.content).toContain('Die Erde ist rund.')
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})

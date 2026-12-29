@@ -1067,6 +1067,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
+		border: 0;
+		background: #fff;
+		box-shadow: none;
 	}
 	.fs-page-title {
 		margin: 0;

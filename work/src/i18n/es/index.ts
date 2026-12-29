@@ -88,10 +88,8 @@ Tu persona es el filósofo Immanuel Kant.
 	createFromExisting: 'Crear nuevo rol desde esta plantilla',
 	scientistName: 'Científico',
 	satiristName: 'Racionalista Acerbo',
-	contextMenuImage: '🖼️ Verificar esta imagen',
-	contextMenuImageContext: '📌 Añadir imagen como contexto',
-	contextMenuText: '🔍 Verificar texto marcado',
-	contextMenuContext: '📌 Añadir como contexto',
+	contextMenuSelectContent: 'Seleccionar contenido',
+	contextMenuSelectContext: 'Seleccionar contexto',
 	howToSelect: '¿Cómo seleccionar contenido?',
 	selectionHelpTitle: 'Cómo seleccionar contenido',
 	selectionHelpText:

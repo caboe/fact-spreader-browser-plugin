@@ -25,7 +25,7 @@ import { isProtocolRequest, type ProtocolRequest } from './lib/messages/protocol
 import { deleteMedia, deleteMediaForTab, getMedia, putMedia } from './lib/storage/media'
 import { KEYS, isUiLanguage, newId } from './lib/model/schema'
 import { fetchModelList, findEndpointDraft, testEndpoint } from './lib/run/providers/models'
-import { IMAGE_SOURCE_MAX_BYTES, VIDEO_MAX_BYTES } from './lib/capture/video'
+import { IMAGE_SOURCE_MAX_BYTES } from './lib/capture/video'
 import { initLocaleSync } from './lib/ui/i18n'
 import {
 	chromeContentBridge,
@@ -146,32 +146,14 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 function updateContextMenus(): void {
 	chrome.contextMenus.removeAll(() => {
 		chrome.contextMenus.create({
-			id: 'fact-check-image',
-			title: L.contextMenuImage,
-			contexts: ['image'],
+			id: 'select-content',
+			title: `🎯 ${L.contextMenuSelectContent}`,
+			contexts: ['all'],
 		})
 		chrome.contextMenus.create({
-			id: 'fact-check-image-context',
-			title: L.contextMenuImageContext,
-			contexts: ['image'],
-		})
-		chrome.contextMenus.create({
-			id: 'fact-check-text',
-			title: L.contextMenuText,
-			contexts: ['selection'],
-		})
-		chrome.contextMenus.create({
-			id: 'fact-check-text-context',
-			title: L.contextMenuContext,
-			contexts: ['selection'],
-		})
-		chrome.contextMenus.create({
-			id: 'fact-check-video',
-			title:
-				typeof (L as Record<string, unknown>).contextMenuVideo === 'string'
-					? String((L as Record<string, unknown>).contextMenuVideo)
-					: 'Video fact-check',
-			contexts: ['video'],
+			id: 'select-context',
+			title: `📌 ${L.contextMenuSelectContext}`,
+			contexts: ['all'],
 		})
 	})
 }
@@ -193,10 +175,41 @@ try {
 const imagePickRoles = new Map<number, 'input' | 'context'>()
 /** Tracks whether an in-page region pick targets the main input or the context. */
 const regionPickRoles = new Map<number, 'input' | 'context'>()
+/**
+ * Page selections that should not be offered in the popup because content was just
+ * picked explicitly on the page. Entries are keyed by tab and replaced when the
+ * page selection changes.
+ */
+const suppressedSelectionSigs = new Map<number, string>()
+
+function selectionSignature(text: string, imageSrcs: string[]): string {
+	return `${text.trim()}\n${imageSrcs.join(',')}`
+}
+
+/** Records the current page selection so it is not offered as an extra takeover prompt. */
+async function suppressCurrentPageSelection(tabId: number): Promise<void> {
+	const result = await sendToContentScript(chromeContentBridge, tabId, {
+		type: 'capture:getSelection',
+	})
+	if (!result.ok) return
+	const response = result.response as
+		{ ok?: boolean; text?: string; imageSrcs?: string[] } | undefined
+	if (!response?.ok) return
+	const text = typeof response.text === 'string' ? response.text : ''
+	const imageSrcs = Array.isArray(response.imageSrcs)
+		? response.imageSrcs.filter((s): s is string => typeof s === 'string').slice(0, 4)
+		: []
+	if (!text.trim() && imageSrcs.length === 0) {
+		suppressedSelectionSigs.delete(tabId)
+		return
+	}
+	suppressedSelectionSigs.set(tabId, selectionSignature(text, imageSrcs))
+}
 
 chrome.tabs.onRemoved.addListener((tabId) => {
 	imagePickRoles.delete(tabId)
 	regionPickRoles.delete(tabId)
+	suppressedSelectionSigs.delete(tabId)
 	void coordinator.handleTabRemoved(tabId).catch(() => {})
 	void deleteMediaForTab(tabId).catch(() => {})
 })
@@ -239,6 +252,12 @@ async function captureFor(tabId: number): Promise<Snapshot['capture']> {
 				segments,
 				url: response.url ?? url,
 				title: response.title ?? tab.title ?? '',
+			}
+			if (
+				suppressedSelectionSigs.get(tabId) ===
+				selectionSignature(selection.text, selection.imageSrcs ?? [])
+			) {
+				selection = null
 			}
 		}
 		return { selection, canPrefill: true, canPick: true }
@@ -431,114 +450,17 @@ async function loadImageCapture(
 	return { ok: true }
 }
 
-async function loadVideoCapture(
-	tabId: number,
-	url: string,
-	videoKind: 'youtube' | 'file',
-	sourceUrl: string,
-	title: string,
-): Promise<{ ok: true } | ApiError> {
-	void title
-	if (videoKind === 'youtube') {
-		await coordinator.applyCapture(tabId, {
-			kind: 'video',
-			videoUrl: url,
-			videoKind: 'youtube',
-			sourceUrl,
-			source: 'contextMenu',
-		})
-		return { ok: true }
-	}
-	try {
-		const response = await fetch(url, { credentials: 'omit', cache: 'no-store', redirect: 'error' })
-		if (!response.ok) return { ok: false, code: 'NO_VIDEO' }
-		const length = Number(response.headers.get('content-length') ?? '0')
-		if (length > VIDEO_MAX_BYTES) return { ok: false, code: 'VIDEO_TOO_LARGE' }
-		const reader = response.body?.getReader()
-		if (!reader) return { ok: false, code: 'NO_VIDEO' }
-		const chunks: Uint8Array[] = []
-		let total = 0
-		for (;;) {
-			const step = await reader.read()
-			if (step.done) break
-			total += step.value.byteLength
-			if (total > VIDEO_MAX_BYTES) {
-				await reader.cancel()
-				return { ok: false, code: 'VIDEO_TOO_LARGE' }
-			}
-			chunks.push(step.value)
-		}
-		const mimeType = response.headers.get('content-type')?.split(';')[0] || 'video/mp4'
-		const blob = new Blob(chunks as BlobPart[], { type: mimeType })
-		const dataUrl = await dataUrlFromBlob(blob)
-		const mediaId = newId()
-		await putMedia({ id: mediaId, tabId, kind: 'video', mimeType, dataUrl, createdAt: Date.now() })
-		await coordinator.applyCapture(tabId, {
-			kind: 'video',
-			mediaId,
-			mimeType,
-			videoUrl: url,
-			videoKind: 'file',
-			sourceUrl,
-			source: 'contextMenu',
-		})
-		return { ok: true }
-	} catch (error) {
-		console.warn('Video capture failed:', toMessage(error))
-		return { ok: false, code: 'NO_VIDEO' }
-	}
-}
-
 async function handleContextMenu(
 	info: chrome.contextMenus.OnClickData,
 	tab?: chrome.tabs.Tab,
 ): Promise<void> {
-	if (!tab?.id) return
+	if (tab?.id === undefined) return
+	if (info.menuItemId !== 'select-content' && info.menuItemId !== 'select-context') return
 	const tabId = tab.id
-	const url = tab.url ?? ''
-	if (info.menuItemId === 'fact-check-text-context') {
-		await coordinator.applyCapture(tabId, {
-			kind: 'text',
-			role: 'context',
-			text: info.selectionText ?? '',
-			sourceUrl: url,
-			source: 'contextMenu',
-		})
-		return
-	}
-	if (info.menuItemId === 'fact-check-text') {
-		await coordinator.applyCapture(tabId, {
-			kind: 'text',
-			text: info.selectionText ?? '',
-			sourceUrl: url,
-			source: 'contextMenu',
-		})
-		return
-	}
-	if (info.menuItemId === 'fact-check-image') {
-		await loadImageCapture(tabId, info.srcUrl ?? '', url)
-		return
-	}
-	if (info.menuItemId === 'fact-check-image-context') {
-		await loadImageCapture(tabId, info.srcUrl ?? '', url, undefined, 'context')
-		return
-	}
-	if (info.menuItemId === 'fact-check-video') {
-		try {
-			const response = await chrome.tabs.sendMessage(tabId, { type: 'capture:resolveVideo' })
-			if (response?.ok && typeof response.url === 'string') {
-				await loadVideoCapture(
-					tabId,
-					response.url,
-					response.videoKind === 'youtube' ? 'youtube' : 'file',
-					response.pageUrl ?? url,
-					response.title ?? tab.title ?? '',
-				)
-			}
-		} catch {
-			// no video resolution possible on this page
-		}
-	}
+	const role = info.menuItemId === 'select-context' ? 'context' : 'input'
+	regionPickRoles.set(tabId, role)
+	const started = await sendToContent(tabId, { type: 'capture:startRegionPick' })
+	if (!started.ok) regionPickRoles.delete(tabId)
 }
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -546,11 +468,6 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 		try {
 			await ready
 			await handleContextMenu(info, tab)
-			try {
-				await chrome.action.openPopup()
-			} catch {
-				// pending capture stays and is offered on the next popup open
-			}
 		} catch (error) {
 			console.error('Context menu action failed:', toMessage(error))
 		}
@@ -577,6 +494,7 @@ async function handle(
 		case 'cancelRun':
 			return coordinator.cancelRun(request.runId)
 		case 'resetDraft':
+			suppressedSelectionSigs.delete(request.tabId)
 			return coordinator.resetDraft(request.tabId)
 		case 'setResultSeen': {
 			const response = await coordinator.setResultSeen(request.tabId, request.runId)
@@ -699,22 +617,38 @@ async function handle(
 			const text = typeof request.text === 'string' ? request.text : ''
 			const role = regionPickRoles.get(tabId) ?? 'input'
 			regionPickRoles.delete(tabId)
-			if (role === 'context') {
-				return applyRegionToContext(tabId, text, segments)
+			const applied =
+				role === 'context'
+					? await applyRegionToContext(tabId, text, segments)
+					: await applySegmentsToDraft(
+							tabId,
+							text,
+							segments,
+							imageSrcsFromSegments(segments),
+							sourceUrl,
+						)
+			await suppressCurrentPageSelection(tabId)
+			try {
+				await chrome.action.openPopup()
+			} catch {
+				// opening the popup failed (e.g. no user gesture); the capture stays in the draft
 			}
-			return applySegmentsToDraft(tabId, text, segments, imageSrcsFromSegments(segments), sourceUrl)
+			return applied
 		}
 		case 'capture:imagePicked': {
 			if (sender.tab?.id === undefined) return { ok: false, code: 'NO_TAB' } satisfies ApiError
-			const role = imagePickRoles.get(sender.tab.id) ?? 'input'
-			imagePickRoles.delete(sender.tab.id)
-			return loadImageCapture(
-				sender.tab.id,
+			const tabId = sender.tab.id
+			const role = imagePickRoles.get(tabId) ?? 'input'
+			imagePickRoles.delete(tabId)
+			const loaded = await loadImageCapture(
+				tabId,
 				request.srcUrl,
 				request.sourceUrl ?? sender.tab.url ?? '',
 				request.dataUrl,
 				role,
 			)
+			if (loaded.ok) await suppressCurrentPageSelection(tabId)
+			return loaded
 		}
 	}
 }

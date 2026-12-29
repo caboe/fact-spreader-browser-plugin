@@ -263,6 +263,56 @@ test('answer length slider ranges from 10 to 200 words and persists into prompt'
 	}
 })
 
+test('role selector switches the active role used for runs', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+		await h.saveEndpoint(popup, h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions' }))
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId,
+			patch: { input: { kind: 'text', text: 'Aussage', source: 'typed', edited: true } },
+		})
+		await popup.reload()
+
+		const select = popup.locator('[data-testid="popup-role-select"]')
+		await expect(select).toBeVisible()
+		await expect(select.locator('option')).toContainText(['satirist', 'scientist'])
+		await expect(select).toHaveValue('satirist')
+
+		await select.selectOption('scientist')
+		await expect
+			.poll(async () =>
+				worker.evaluate(async () => {
+					const raw = await chrome.storage.local.get('fs:defaults')
+					return (raw['fs:defaults'] as { roleId?: string } | undefined)?.roleId
+				}),
+			)
+			.toBe('scientist')
+
+		await popup.click('[data-testid="popup-check-btn"]')
+		await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
+		const body = JSON.parse(
+			provider.requests.filter((r) => r.url === '/v1/chat/completions').pop()!.body,
+		)
+		const systemMsg = body.messages.find((m: { role: string }) => m.role === 'system')
+		expect(systemMsg.content).toContain('objective Research Analyst')
+		expect(systemMsg.content).not.toContain('quick-witted debate expert')
+		const draft = (await h.readDraft(worker, tabId)) as {
+			result?: { roleName?: string }
+		} | null
+		expect(draft?.result?.roleName).toBe('scientist')
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
 test('thinking details open while reasoning streams and collapse when answer arrives', async () => {
 	const provider = new FakeProvider()
 	await provider.start()

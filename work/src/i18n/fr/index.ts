@@ -89,10 +89,8 @@ Votre personnage est le philosophe Emmanuel Kant.
 	createFromExisting: 'Créer un nouveau rôle à partir de ce modèle',
 	scientistName: 'Scientifique',
 	satiristName: 'Rationaliste Acerbe',
-	contextMenuImage: '🖼️ Vérifier cette image',
-	contextMenuImageContext: '📌 Ajouter l’image comme contexte',
-	contextMenuText: '🔍 Vérifier le texte marqué',
-	contextMenuContext: '📌 Ajouter comme contexte',
+	contextMenuSelectContent: 'Sélectionner du contenu',
+	contextMenuSelectContext: 'Sélectionner comme contexte',
 	howToSelect: 'Comment sélectionner du contenu ?',
 	selectionHelpTitle: 'Comment sélectionner du contenu',
 	selectionHelpText:

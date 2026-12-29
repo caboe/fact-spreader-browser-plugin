@@ -86,10 +86,8 @@ Your persona is the philosopher Immanuel Kant.
 	createFromExisting: 'Create new role from this template',
 	scientistName: 'Scientist',
 	satiristName: 'Acerbic Rationalist',
-	contextMenuImage: '🖼️ Fact Check this image',
-	contextMenuImageContext: '📌 Add image as context',
-	contextMenuText: '🔍 Fact Check marked text',
-	contextMenuContext: '📌 Add as Context',
+	contextMenuSelectContent: 'Select content',
+	contextMenuSelectContext: 'Select context',
 	howToSelect: 'How to select content?',
 	selectionHelpTitle: 'How to select content',
 	selectionHelpText:

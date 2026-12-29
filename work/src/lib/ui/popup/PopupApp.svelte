@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte'
+	import { onMount, tick } from 'svelte'
 	import Button from '../primitives/Button.svelte'
 	import Textarea from '../primitives/Textarea.svelte'
 	import StatusBadge from '../primitives/StatusBadge.svelte'
@@ -8,6 +8,7 @@
 	import MediaPreview from './MediaPreview.svelte'
 	import ConflictDialog from './ConflictDialog.svelte'
 	import type { ActiveInput, Draft, Snapshot } from '../../model/types'
+	import { allRoles } from '../../prompt/getSystemRole'
 	import { currentLocale, onLocaleChange, t } from '../i18n'
 
 	let snapshot = $state<Snapshot | null>(null)
@@ -89,6 +90,7 @@
 			if (draftContext !== syncedContext && !contextSaveTimer) {
 				contextText = draftContext
 				syncedContext = draftContext
+				if (draftContext.trim()) contextOpen = true
 			}
 			await afterSnapshot(snapshot)
 		} else {
@@ -301,6 +303,18 @@
 		await refresh()
 	}
 
+	async function setRole(roleId: string): Promise<void> {
+		const defaults = snapshot?.settings.defaults
+		if (!defaults || !roleId || roleId === defaults.roleId) return
+		const response = await chrome.runtime.sendMessage({
+			type: 'saveSettings',
+			key: 'defaults',
+			value: { ...defaults, roleId },
+		})
+		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')
+		await refresh()
+	}
+
 	let wordCount = $state(50)
 	let wordCountDirty = false
 
@@ -377,38 +391,6 @@
 	async function pickRegion(): Promise<void> {
 		if (tabId === null) return
 		const response = await chrome.runtime.sendMessage({ type: 'startRegionPick', tabId })
-		if (response?.ok === true) {
-			noticeInfo = true
-			notice = t('popup.regionPickActive')
-		} else {
-			showError(response?.code ?? 'NO_CONTENT_SCRIPT')
-		}
-	}
-
-	async function pickContextImage(): Promise<void> {
-		if (tabId === null) return
-		contextOpen = true
-		const response = await chrome.runtime.sendMessage({
-			type: 'startImagePick',
-			tabId,
-			role: 'context',
-		})
-		if (response?.ok === true) {
-			noticeInfo = true
-			notice = t('popup.pickActive')
-		} else {
-			showError(response?.code ?? 'NO_CONTENT_SCRIPT')
-		}
-	}
-
-	async function pickContextRegion(): Promise<void> {
-		if (tabId === null) return
-		contextOpen = true
-		const response = await chrome.runtime.sendMessage({
-			type: 'startRegionPick',
-			tabId,
-			role: 'context',
-		})
 		if (response?.ok === true) {
 			noticeInfo = true
 			notice = t('popup.regionPickActive')
@@ -504,6 +486,13 @@
 	})
 	const showSelectionOffer = $derived(Boolean(selection && !slotEmpty && !selectionApplied))
 	const thinking = $derived(snapshot?.draft?.thinking === true)
+	const selectedRoleId = $derived(snapshot?.settings.defaults.roleId ?? '')
+	const roleOptions = $derived.by(() => {
+		const roles = snapshot?.settings.roles
+		const list = allRoles(roles ?? { custom: [], overrides: {} }).map((role) => role.id)
+		if (selectedRoleId && !list.includes(selectedRoleId)) list.push(selectedRoleId)
+		return list
+	})
 	const contextWordCount = $derived(contextText.trim() ? contextText.trim().split(/\s+/).length : 0)
 	const contextIds = $derived(contextImageIds(snapshot?.draft))
 	const contextSummaryMeta = $derived.by(() => {
@@ -577,6 +566,33 @@
 		hasImages && activeMode === 'selection' && !canProcessImages && draftText.trim().length > 0,
 	)
 	const contextImagesSkipped = $derived(contextIds.length > 0 && !canProcessImages)
+	let resultSection = $state<HTMLElement>()
+	let runScrollReady = false
+	let lastSeenRunId = ''
+
+	function scrollToResult(): void {
+		if (!resultSection) return
+		const top = resultSection.getBoundingClientRect().top + window.scrollY - 8
+		window.scrollTo({ top: Math.max(0, top), behavior: 'auto' })
+	}
+
+	$effect(() => {
+		const runId = result?.runId ?? ''
+		if (!runScrollReady) {
+			// Only arm once the initial snapshot (not the pre-load undefined state) is here.
+			if (snapshot !== null) {
+				runScrollReady = true
+				lastSeenRunId = runId
+			}
+			return
+		}
+		if (!runId || runId === lastSeenRunId) return
+		lastSeenRunId = runId
+		void tick().then(() => {
+			scrollToResult()
+			requestAnimationFrame(() => scrollToResult())
+		})
+	})
 	let thinkingOpen = $state(false)
 	let lastThinkingPhase = ''
 
@@ -812,20 +828,6 @@
 							{t('popup.contextImageSkipped')}
 						</p>
 					{/if}
-					<div class="fs-context-actions">
-						<Button
-							variant="ghost"
-							testid="popup-context-regionpick-btn"
-							disabled={isActiveHere}
-							onclick={() => void pickContextRegion()}>{t('popup.contextPickRegion')}</Button
-						>
-						<Button
-							variant="ghost"
-							testid="popup-context-imagepick-btn"
-							disabled={isActiveHere || contextIds.length >= 4}
-							onclick={() => void pickContextImage()}>{t('popup.contextPickImage')}</Button
-						>
-					</div>
 				</div>
 			</details>
 
@@ -839,6 +841,22 @@
 				/>
 				<span>{t('popup.thinking')}</span>
 			</label>
+
+			<div class={isActiveHere ? 'fs-role-field disabled' : 'fs-role-field'}>
+				<label for="popup-role-select">{t('popup.roleLabel')}</label>
+				<select
+					id="popup-role-select"
+					class="fs-role-select"
+					data-testid="popup-role-select"
+					value={selectedRoleId}
+					disabled={isActiveHere}
+					onchange={(event) => void setRole(event.currentTarget.value)}
+				>
+					{#each roleOptions as id (id)}
+						<option value={id}>{id}</option>
+					{/each}
+				</select>
+			</div>
 
 			<div class={isActiveHere ? 'fs-wordcount disabled' : 'fs-wordcount'}>
 				<div class="fs-wordcount-head">
@@ -884,13 +902,15 @@
 			</div>
 
 			{#if result}
-				<section aria-label={t('popup.result')}>
+				<section aria-label={t('popup.result')} bind:this={resultSection}>
 					<div class="fs-popup-statusrow">
 						<StatusBadge
 							text={t('state.' + result.state)}
 							tone={result.state === 'ERROR' ? 'error' : 'neutral'}
 						/>
-						<span class="fs-muted fs-status-meta">{result.endpointTitle} · {result.model}</span>
+						<span class="fs-muted fs-status-meta"
+							>{result.endpointTitle} · {result.model} · {result.roleName}</span
+						>
 					</div>
 					{#if isRunning}<Progress label={t('popup.running')} />{/if}
 					{#if result.error}
@@ -1024,12 +1044,6 @@
 		opacity: 0.55;
 		cursor: not-allowed;
 	}
-	.fs-context-actions {
-		margin-top: 6px;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
 	.fs-wordcount {
 		display: flex;
 		flex-direction: column;
@@ -1037,6 +1051,27 @@
 	}
 	.fs-wordcount.disabled {
 		opacity: 0.55;
+	}
+	.fs-role-field {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		font-size: 14px;
+	}
+	.fs-role-field.disabled {
+		opacity: 0.55;
+	}
+	.fs-role-select {
+		flex: 1;
+		max-width: 200px;
+		min-height: 34px;
+		padding: 4px 8px;
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		background: var(--surface-raised);
+		color: var(--text);
+		font-size: 14px;
 	}
 	.fs-wordcount-head {
 		display: flex;

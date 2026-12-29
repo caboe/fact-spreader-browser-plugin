@@ -293,9 +293,9 @@ test('context image picking adds an image to context without replacing input, se
 			patch: { input: { kind: 'text', text: 'Die Erde ist flach', source: 'typed', edited: true } },
 		})
 
-		// Open the context section and pick an image into it.
+		// Pick an image into the context.
 		await popup.click('[data-testid="popup-context-details"] summary')
-		await popup.click('[data-testid="popup-context-imagepick-btn"]')
+		await h.send(popup, { type: 'startImagePick', tabId, role: 'context' })
 		await page.click('#pic')
 
 		await expect
@@ -354,14 +354,14 @@ test('context region picking appends region text and images to context without r
 
 		// Open context section and pick a single text element into the context.
 		await popup.click('[data-testid="popup-context-details"] summary')
-		await popup.click('[data-testid="popup-context-regionpick-btn"]')
+		await h.send(popup, { type: 'startRegionPick', tabId, role: 'context' })
 		await page.click('#claim')
 		await expect
 			.poll(async () => (await draftOf(worker, tabId))?.context?.text ?? '')
 			.toContain('Die Erde ist rund.')
 
 		// Drag a larger area as context: text is appended, image lands in context mediaIds.
-		await popup.click('[data-testid="popup-context-regionpick-btn"]')
+		await h.send(popup, { type: 'startRegionPick', tabId, role: 'context' })
 		const claimBox = (await page.locator('#claim').boundingBox())!
 		const picBox = (await page.locator('#pic').boundingBox())!
 		await page.mouse.move(claimBox.x + 3, claimBox.y + claimBox.height / 2)

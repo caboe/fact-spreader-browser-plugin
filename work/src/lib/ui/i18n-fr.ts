@@ -135,8 +135,6 @@ const dict: Record<string, string> = {
 	'selection.imagesCount': '+ {count} image(s) sélectionnée(s) sur la page',
 	'popup.placeholder': 'Saisissez une affirmation ou sélectionnez du texte sur la page …',
 	'popup.contextLabel': 'Optional Context',
-	'popup.contextPickRegion': 'Sélectionner une zone comme contexte',
-	'popup.contextPickImage': 'Ajouter une image au contexte',
 	'popup.contextImagesCount': '{count} image(s)',
 	'popup.contextImageSkipped':
 		'Ce modèle ne peut pas traiter d’images – les images de contexte ne seront pas envoyées.',
@@ -147,6 +145,7 @@ const dict: Record<string, string> = {
 	'popup.thinking': 'Thinking (raisonnement étendu)',
 	'popup.thinkingHistory': 'Détails du thinking',
 	'popup.answerLength': 'Longueur de la réponse',
+	'popup.roleLabel': 'Rôle',
 	'popup.wordsCount': '{count} mots',
 	'popup.result': 'Résultat',
 	'popup.noResult': 'Aucune vérification pour l’instant.',

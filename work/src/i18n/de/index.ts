@@ -88,10 +88,8 @@ Deine Persona ist der Philosoph Immanuel Kant.
 	createFromExisting: 'Neue Rolle aus dieser Vorlage erstellen',
 	scientistName: 'Wissenschaftler',
 	satiristName: 'Scharfsinniger Rationalist',
-	contextMenuImage: '🖼️ Dieses Bild prüfen',
-	contextMenuImageContext: '📌 Bild als Kontext hinzufügen',
-	contextMenuText: '� Markierten Text prüfen',
-	contextMenuContext: '📌 Als Kontext hinzufügen',
+	contextMenuSelectContent: 'Inhalt auswählen',
+	contextMenuSelectContext: 'Kontext auswählen',
 	howToSelect: 'Wie wähle ich Inhalte aus?',
 	selectionHelpTitle: 'Inhalte auswählen',
 	selectionHelpText:

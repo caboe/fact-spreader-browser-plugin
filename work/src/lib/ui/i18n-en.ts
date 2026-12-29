@@ -132,8 +132,6 @@ const dict: Record<string, string> = {
 	'selection.imagesCount': '+ {count} image(s) selected on the page',
 	'popup.placeholder': 'Type a statement or select text on the page …',
 	'popup.contextLabel': 'Optional Context',
-	'popup.contextPickRegion': 'Select area as context',
-	'popup.contextPickImage': 'Add image to context',
 	'popup.contextImagesCount': '{count} image(s)',
 	'popup.contextImageSkipped':
 		'This model cannot process images – context images will not be sent.',
@@ -144,6 +142,7 @@ const dict: Record<string, string> = {
 	'popup.thinking': 'Thinking (extended reasoning)',
 	'popup.thinkingHistory': 'Thinking details',
 	'popup.answerLength': 'Answer length',
+	'popup.roleLabel': 'Role',
 	'popup.wordsCount': '{count} words',
 	'popup.result': 'Result',
 	'popup.noResult': 'No check yet.',

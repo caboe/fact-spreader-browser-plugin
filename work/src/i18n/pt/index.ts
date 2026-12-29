@@ -88,10 +88,8 @@ Sua persona é o filósofo Immanuel Kant.
 	createFromExisting: 'Criar novo papel a partir deste modelo',
 	scientistName: 'Cientista',
 	satiristName: 'Racionalista Acerbo',
-	contextMenuImage: '🖼️ Verificar esta imagem',
-	contextMenuImageContext: '📌 Adicionar imagem como contexto',
-	contextMenuText: '🔍 Verificar texto marcado',
-	contextMenuContext: '📌 Adicionar como contexto',
+	contextMenuSelectContent: 'Selecionar conteúdo',
+	contextMenuSelectContext: 'Selecionar contexto',
 	howToSelect: 'Como selecionar conteúdo?',
 	selectionHelpTitle: 'Como selecionar conteúdo',
 	selectionHelpText:

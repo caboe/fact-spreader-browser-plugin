@@ -276,6 +276,8 @@ export interface Snapshot {
 	activeRun: ActiveRun | null
 	settings: Settings
 	capture: CaptureState
+	/** Transient capture problem (e.g. image failed to load) surfaced in the popup. */
+	captureError?: string | null
 }
 
 export interface ApiError {

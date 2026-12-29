@@ -7,6 +7,7 @@
 	import SourceLine from './SourceLine.svelte'
 	import MediaPreview from './MediaPreview.svelte'
 	import ConflictDialog from './ConflictDialog.svelte'
+	import Dialog from '../primitives/Dialog.svelte'
 	import { DEFAULT_ROLE_ID } from '../../model/schema'
 	import type { ActiveInput, Draft, Snapshot } from '../../model/types'
 	import { allRoles } from '../../prompt/getSystemRole'
@@ -115,11 +116,24 @@
 		const empty = isSlotEmpty(snap)
 		const sel = snap.capture.selection
 		const sig = sel ? `${sel.url}:${sel.text.length}:${(sel.imageSrcs ?? []).join(',')}` : ''
-		if (sel && empty && !applyingSelection && sig !== lastAutoApplySig) {
+		if (
+			sel &&
+			empty &&
+			!isActiveHere &&
+			snap.activeRun?.tabId !== tabId &&
+			!applyingSelection &&
+			sig !== lastAutoApplySig
+		) {
 			lastAutoApplySig = sig
 			applyingSelection = true
 			try {
-				await chrome.runtime.sendMessage({ type: 'applyPageSelection', tabId })
+				const response = await chrome.runtime.sendMessage({
+					type: 'applyPageSelection',
+					tabId,
+				})
+				if (response && response.ok === false) {
+					showError(response.code ?? 'STORAGE_ERROR')
+				}
 				await refresh()
 				return
 			} finally {
@@ -291,6 +305,8 @@
 			if (!response?.ok) {
 				if (response?.code === 'RUN_ACTIVE') showRunConflict = true
 				else showError(response?.code ?? 'STORAGE_ERROR')
+			} else {
+				showRunConflict = false
 			}
 			await refresh()
 		} finally {
@@ -397,8 +413,9 @@
 	}
 
 	async function acceptSelection(): Promise<void> {
-		if (tabId === null) return
-		await chrome.runtime.sendMessage({ type: 'applyPageSelection', tabId })
+		if (tabId === null || isActiveHere) return
+		const response = await chrome.runtime.sendMessage({ type: 'applyPageSelection', tabId })
+		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')
 		await refresh()
 	}
 
@@ -642,6 +659,12 @@
 				{/if}
 			{/if}
 
+			{#if snapshot?.captureError}
+				<p class="fs-error" role="alert" data-testid="capture-error">
+					{t('error.' + snapshot.captureError)}
+				</p>
+			{/if}
+
 			{#if active && active.tabId !== tabId}
 				<section class="fs-card" data-testid="other-tab-banner">
 					<p>{t('popup.running')}</p>
@@ -668,8 +691,12 @@
 			{/if}
 
 			{#if showRunConflict && active}
-				<dialog open class="fs-card" aria-label="Prüfung läuft" data-testid="run-conflict-dialog">
-					<h2 style="font-size:20px">{t('conflict.runTitle')}</h2>
+				<Dialog
+					open={true}
+					title={t('conflict.runTitle')}
+					testid="run-conflict-dialog"
+					onclose={() => (showRunConflict = false)}
+				>
 					<div style="display:flex;gap:8px;flex-wrap:wrap">
 						<Button
 							variant="danger"
@@ -687,7 +714,7 @@
 							onclick={() => (showRunConflict = false)}>{t('common.cancel')}</Button
 						>
 					</div>
-				</dialog>
+				</Dialog>
 			{/if}
 
 			{#if showSelectionOffer && selection}
@@ -705,6 +732,7 @@
 					<Button
 						variant="secondary"
 						testid="use-selection-btn"
+						disabled={isActiveHere}
 						onclick={() => void acceptSelection()}>{t('selection.takeOver')}</Button
 					>
 				</div>
@@ -903,6 +931,14 @@
 							>{t('common.reset')}</Button
 						>
 					{/if}
+				</div>
+			{/if}
+
+			{#if isActiveHere && !result}
+				<div class="fs-popup-actions">
+					<Button variant="secondary" testid="popup-cancel-btn" onclick={() => void cancel()}
+						>{t('common.cancel')}</Button
+					>
 				</div>
 			{/if}
 

@@ -581,3 +581,125 @@ test('manual edit of a text selection never overwrites the page selection, and d
 		await provider.stop()
 	}
 })
+
+test('modals use native modal dialog with Escape to dismiss and show pending preview', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+		await h.saveEndpoint(popup, h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions' }))
+		// Two image picks: second pick becomes a PendingCapture -> modal ConflictDialog.
+		await h.send(popup, { type: 'startImagePick', tabId })
+		await page.click('#pic')
+		await expect.poll(async () => (await draftOf(worker, tabId))?.input?.kind).toBe('image')
+		await h.send(popup, { type: 'startImagePick', tabId })
+		await page.click('#pic')
+		const pendingDialog = popup.locator('[data-testid="pending-dialog"]')
+		await expect(pendingDialog).toBeVisible()
+		expect(await pendingDialog.evaluate((el: HTMLDialogElement) => el.matches(':modal'))).toBe(true)
+		await expect(popup.locator('[data-testid="pending-preview"]')).toBeVisible()
+		await popup.keyboard.press('Escape')
+		await expect(pendingDialog).toHaveCount(0)
+		const pendingLeft = await worker.evaluate(async () => {
+			const raw = await chrome.storage.session.get('fs:pending')
+			return raw['fs:pending'] ?? {}
+		})
+		expect(Object.keys(pendingLeft as Record<string, unknown>)).toHaveLength(0)
+
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId,
+			patch: { input: { kind: 'text', text: 'Bestehender Text', source: 'typed', edited: true } },
+		})
+
+		// Active run on tab A + check click in tab B popup -> modal run-conflict dialog, Escape keeps run.
+		let releaseRun: () => void = () => {}
+		const gate = new Promise<void>((resolve) => {
+			releaseRun = resolve
+		})
+		provider.routes.set('/v1/chat/completions', (_req, res) => {
+			res.writeHead(200, {
+				'content-type': 'text/event-stream',
+				'cache-control': 'no-cache',
+				'access-control-allow-origin': '*',
+			})
+			res.write('data: {"choices":[{"delta":{"content":"Langsam"}}]}\n\n')
+			void gate.then(() => {
+				res.write('data: [DONE]\n\n')
+				res.end()
+			})
+		})
+		await popup.click('[data-testid="popup-check-btn"]')
+		await expect
+			.poll(
+				async () =>
+					((await draftOf(worker, tabId)) as { result?: { state: string } } | null)?.result?.state,
+			)
+			.toBe('STREAMING')
+
+		const pageB = await context.newPage()
+		await pageB.goto(provider.baseUrl + '/test-page?conflict=1')
+		const tabB = await h.getTabId(worker, provider.baseUrl + '/test-page?conflict=1')
+		await h.send(popup, {
+			type: 'updateDraft',
+			tabId: tabB,
+			patch: { input: { kind: 'text', text: 'Aussage B', source: 'typed', edited: true } },
+		})
+		const popupB = await h.openPopup(context, extensionId, tabB)
+		await popupB.click('[data-testid="popup-check-btn"]')
+		const runDialog = popupB.locator('[data-testid="run-conflict-dialog"]')
+		await expect(runDialog).toBeVisible()
+		expect(await runDialog.evaluate((el: HTMLDialogElement) => el.matches(':modal'))).toBe(true)
+		expect(await runDialog.getAttribute('aria-label')).not.toBe('Prüfung läuft')
+		await popupB.keyboard.press('Escape')
+		await expect(runDialog).toHaveCount(0)
+		expect((await draftOf(worker, tabId))?.result?.state).toBe('STREAMING')
+		releaseRun()
+		await h.waitForRunState(worker, tabId, ['FINISHED'])
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
+test('failed image downloads during capture surface an error in the popup', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		provider.routes.set('/missing-img.png', (_req, res) => {
+			res.writeHead(404, { 'access-control-allow-origin': '*' })
+			res.end('not found')
+		})
+		const page = await context.newPage()
+		await page.goto(provider.baseUrl + '/test-page')
+		await page.evaluate(() => {
+			const claim = document.getElementById('claim')!
+			const img = document.createElement('img')
+			img.src = '/missing-img.png'
+			claim.after(img)
+			const range = document.createRange()
+			range.setStartBefore(claim)
+			range.setEndAfter(img)
+			const sel = window.getSelection()!
+			sel.removeAllRanges()
+			sel.addRange(range)
+		})
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		const popup = await h.openPopup(context, extensionId, tabId)
+		const res = await h.send<{ ok: boolean; failedImages?: number }>(popup, {
+			type: 'applyPageSelection',
+			tabId,
+		})
+		expect(res.ok).toBe(true)
+		expect(res.failedImages).toBe(1)
+		await expect(popup.locator('[data-testid="capture-error"]')).toBeVisible()
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})

@@ -183,6 +183,7 @@ export async function readStream(
 	body: ReadableStream<Uint8Array>,
 	apiType: ApiType,
 	onDelta: (delta: StreamDelta) => void,
+	options?: { shouldStop?: (delta: StreamDelta) => boolean; signal?: AbortSignal },
 ): Promise<StreamSummary> {
 	const reader = body.getReader()
 	const decoder = new TextDecoder()
@@ -190,6 +191,36 @@ export async function readStream(
 	let finishReason: string | undefined
 	let completed = false
 	let reachedEof = false
+	const signal = options?.signal
+	const nextStep = (): Promise<ReadableStreamReadResult<Uint8Array>> => {
+		if (!signal) return reader.read()
+		if (signal.aborted) {
+			return Promise.reject(
+				signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError'),
+			)
+		}
+		return new Promise((resolve, reject) => {
+			const onAbort = () => {
+				void reader.cancel().catch(() => {})
+				reject(
+					signal.reason instanceof Error
+						? signal.reason
+						: new DOMException('Aborted', 'AbortError'),
+				)
+			}
+			signal.addEventListener('abort', onAbort, { once: true })
+			reader.read().then(
+				(step) => {
+					signal.removeEventListener('abort', onAbort)
+					resolve(step)
+				},
+				(err) => {
+					signal.removeEventListener('abort', onAbort)
+					reject(err)
+				},
+			)
+		})
+	}
 	const summary = (): StreamSummary => ({
 		finishReason,
 		completed: completed || Boolean(finishReason),
@@ -205,14 +236,17 @@ export async function readStream(
 		const parsed = parseStreamData(data, apiType)
 		if (!parsed) return false
 		if (parsed.finishReason) finishReason = parsed.finishReason
-		if (parsed.delta && (parsed.delta.text || parsed.delta.reasoning)) onDelta(parsed.delta)
+		if (parsed.delta && (parsed.delta.text || parsed.delta.reasoning)) {
+			onDelta(parsed.delta)
+			if (options?.shouldStop?.(parsed.delta)) return true
+		}
 		if (parsed.done) return true
 		return false
 	}
 
 	try {
 		for (;;) {
-			const step = await reader.read()
+			const step = await nextStep()
 			if (step.done) break
 			buffer += decoder.decode(step.value, { stream: true })
 			let newline = buffer.indexOf('\n')

@@ -48,6 +48,9 @@ let L = getTranslations()
 const localArea = chromeLocalArea()
 const session = new SessionStore(chromeSessionArea())
 
+/** Tabs that should show a visible '!' badge until the popup is opened for them. */
+const badgeAlerts = new Set<number>()
+
 let badgeTimer: ReturnType<typeof setTimeout> | null = null
 let isReady = false
 
@@ -70,6 +73,7 @@ async function syncBadges(): Promise<void> {
 			const unseen = Boolean(draft?.result && !draft.result.seen)
 			let text = ''
 			if (active?.tabId === tab.id && isRunStateActive(active.state)) text = '…'
+			else if (badgeAlerts.has(tab.id)) text = '!'
 			else if (unseen) text = '…'
 			else if (pending) text = '1'
 			try {
@@ -210,12 +214,20 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 	imagePickRoles.delete(tabId)
 	regionPickRoles.delete(tabId)
 	suppressedSelectionSigs.delete(tabId)
-	void coordinator.handleTabRemoved(tabId).catch(() => {})
+	badgeAlerts.delete(tabId)
+	void (async () => {
+		// SessionStore mirror must be loaded before clearing this tab's draft/pending.
+		await ready
+		await coordinator.handleTabRemoved(tabId)
+	})().catch(() => {})
 	void deleteMediaForTab(tabId).catch(() => {})
 })
 
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
-	void coordinator.handleTabReplaced(removedTabId, addedTabId).catch(() => {})
+	void (async () => {
+		await ready
+		await coordinator.handleTabReplaced(removedTabId, addedTabId)
+	})().catch(() => {})
 })
 
 async function captureFor(tabId: number): Promise<Snapshot['capture']> {
@@ -270,41 +282,137 @@ function imageSrcsFromSegments(segments: PageSelectionSegment[]): string[] {
 	return segments.filter((s) => s.type === 'image').map((s) => (s as { src: string }).src)
 }
 
+const REGION_PICK_STORAGE_KEY = 'fs:regionPickRoles'
+const IMAGE_PICK_STORAGE_KEY = 'fs:imagePickRoles'
+const CAPTURE_ERRORS_STORAGE_KEY = 'fs:captureErrors'
+
+async function savePickRole(
+	storageKey: string,
+	tabId: number,
+	role: 'input' | 'context' | null,
+): Promise<void> {
+	try {
+		const raw = await chrome.storage.session.get(storageKey)
+		const map = { ...((raw[storageKey] as Record<string, string> | undefined) ?? {}) }
+		if (role) map[String(tabId)] = role
+		else delete map[String(tabId)]
+		await chrome.storage.session.set({ [storageKey]: map })
+	} catch {
+		// In-memory map still covers non-suspended workers.
+	}
+}
+
+async function takeSavedPickRole(
+	storageKey: string,
+	tabId: number,
+): Promise<'input' | 'context' | undefined> {
+	try {
+		const raw = await chrome.storage.session.get(storageKey)
+		const map = { ...((raw[storageKey] as Record<string, string> | undefined) ?? {}) }
+		const value = map[String(tabId)]
+		delete map[String(tabId)]
+		await chrome.storage.session.set({ [storageKey]: map })
+		return value === 'context' ? 'context' : value === 'input' ? 'input' : undefined
+	} catch {
+		return undefined
+	}
+}
+
+async function setCaptureError(tabId: number, code: string | null): Promise<void> {
+	try {
+		const raw = await chrome.storage.session.get(CAPTURE_ERRORS_STORAGE_KEY)
+		const map = {
+			...((raw[CAPTURE_ERRORS_STORAGE_KEY] as Record<string, string> | undefined) ?? {}),
+		}
+		if (code) map[String(tabId)] = code
+		else delete map[String(tabId)]
+		await chrome.storage.session.set({ [CAPTURE_ERRORS_STORAGE_KEY]: map })
+	} catch {
+		// best effort
+	}
+}
+
+async function getCaptureError(tabId: number): Promise<string | null> {
+	try {
+		const raw = await chrome.storage.session.get(CAPTURE_ERRORS_STORAGE_KEY)
+		const map = (raw[CAPTURE_ERRORS_STORAGE_KEY] as Record<string, string> | undefined) ?? {}
+		return map[String(tabId)] ?? null
+	} catch {
+		return null
+	}
+}
+
+function flagTabBadge(tabId: number): void {
+	badgeAlerts.add(tabId)
+	void chrome.action.setBadgeText({ tabId, text: '!' }).catch(() => {})
+}
+
+async function openPopupOrBadge(tabId: number, forceBadge = false): Promise<void> {
+	let opened = false
+	try {
+		if (typeof chrome.action.openPopup === 'function') {
+			await chrome.action.openPopup()
+			opened = true
+		}
+	} catch {
+		opened = false
+	}
+	if (!opened || forceBadge) flagTabBadge(tabId)
+}
+
 async function applySegmentsToDraft(
 	tabId: number,
 	text: string,
 	segments: PageSelectionSegment[],
 	rawImageSrcs: unknown[],
 	url: string,
-): Promise<Awaited<ReturnType<typeof coordinator.pageSelectionFromContent>>> {
+): Promise<
+	{ ok: true; draft: ReturnType<typeof session.getDraft>; failedImages: number } | ApiError
+> {
 	const rawSrcs = rawImageSrcs
 		.filter((s, i, arr): s is string => typeof s === 'string' && arr.indexOf(s) === i)
 		.slice(0, 4)
 	if (!text.trim() && rawSrcs.length === 0) {
-		return { ok: true, draft: session.getDraft(tabId) }
+		return { ok: true, draft: session.getDraft(tabId), failedImages: 0 }
 	}
+	if (session.state.activeRun?.tabId === tabId) {
+		return { ok: false, code: 'RUN_ACTIVE' } satisfies ApiError
+	}
+	// Download images in parallel; keep original order for successful media ids.
+	const downloaded = await Promise.all(
+		rawSrcs.map(async (src) => {
+			const scaled = await fetchScaledDataUrl(src)
+			if (!scaled.ok) return null
+			const mediaId = newId()
+			await putMedia({
+				id: mediaId,
+				tabId,
+				kind: 'image',
+				mimeType: 'image/jpeg',
+				dataUrl: scaled.dataUrl,
+				createdAt: Date.now(),
+			})
+			return { src, mediaId }
+		}),
+	)
 	const mediaIds: string[] = []
 	const srcToMediaId = new Map<string, string>()
-	for (const src of rawSrcs) {
-		const scaled = await fetchScaledDataUrl(src)
-		if (!scaled.ok) continue
-		const mediaId = newId()
-		await putMedia({
-			id: mediaId,
-			tabId,
-			kind: 'image',
-			mimeType: 'image/jpeg',
-			dataUrl: scaled.dataUrl,
-			createdAt: Date.now(),
-		})
-		mediaIds.push(mediaId)
-		srcToMediaId.set(src, mediaId)
+	let failedImages = 0
+	for (let i = 0; i < downloaded.length; i++) {
+		const item = downloaded[i]
+		if (!item) failedImages++
+		else {
+			mediaIds.push(item.mediaId)
+			srcToMediaId.set(item.src, item.mediaId)
+		}
 	}
 	if (!text.trim() && mediaIds.length === 0) {
+		await setCaptureError(tabId, 'IMAGE_UNAVAILABLE')
 		return { ok: false, code: 'IMAGE_UNAVAILABLE' } satisfies ApiError
 	}
+	await setCaptureError(tabId, failedImages > 0 ? 'IMAGE_UNAVAILABLE' : null)
 	const parts = buildInputParts(segments, srcToMediaId)
-	return coordinator.pageSelectionFromContent(
+	const applied = await coordinator.pageSelectionFromContent(
 		tabId,
 		text,
 		url,
@@ -312,6 +420,11 @@ async function applySegmentsToDraft(
 			? { mediaIds, mimeType: 'image/jpeg', parts: parts.length ? parts : undefined }
 			: undefined,
 	)
+	if (!applied.ok) {
+		await Promise.all(mediaIds.map((id) => deleteMedia(id).catch(() => {})))
+		return applied
+	}
+	return { ...applied, failedImages }
 }
 
 /** Stores images from a picked region and appends them and the region text to the context. */
@@ -319,29 +432,38 @@ async function applyRegionToContext(
 	tabId: number,
 	text: string,
 	segments: PageSelectionSegment[],
-): Promise<{ ok: true; draft: ReturnType<typeof session.getDraft> } | ApiError> {
+): Promise<
+	{ ok: true; draft: ReturnType<typeof session.getDraft>; failedImages: number } | ApiError
+> {
 	const rawSrcs = imageSrcsFromSegments(segments)
 		.filter((s, i, arr) => arr.indexOf(s) === i)
 		.slice(0, 4)
-	const mediaIds: string[] = []
-	for (const src of rawSrcs) {
-		const scaled = await fetchScaledDataUrl(src)
-		if (!scaled.ok) continue
-		const mediaId = newId()
-		await putMedia({
-			id: mediaId,
-			tabId,
-			kind: 'image',
-			mimeType: 'image/jpeg',
-			dataUrl: scaled.dataUrl,
-			createdAt: Date.now(),
-		})
-		mediaIds.push(mediaId)
-	}
+	const downloaded = await Promise.all(
+		rawSrcs.map(async (src) => {
+			const scaled = await fetchScaledDataUrl(src)
+			if (!scaled.ok) return null
+			const mediaId = newId()
+			await putMedia({
+				id: mediaId,
+				tabId,
+				kind: 'image',
+				mimeType: 'image/jpeg',
+				dataUrl: scaled.dataUrl,
+				createdAt: Date.now(),
+			})
+			return mediaId
+		}),
+	)
+	const mediaIds = downloaded.filter((id): id is string => id !== null)
+	const failedImages = rawSrcs.length - mediaIds.length
 	if (!text.trim() && rawSrcs.length > 0 && mediaIds.length === 0) {
+		await setCaptureError(tabId, 'IMAGE_UNAVAILABLE')
 		return { ok: false, code: 'IMAGE_UNAVAILABLE' } satisfies ApiError
 	}
-	return coordinator.addContextRegion(tabId, text, mediaIds)
+	const applied = await coordinator.addContextRegion(tabId, text, mediaIds)
+	await setCaptureError(tabId, failedImages > 0 ? 'IMAGE_UNAVAILABLE' : null)
+	if (!applied.ok) return applied
+	return { ...applied, failedImages }
 }
 
 function buildInputParts(
@@ -349,17 +471,26 @@ function buildInputParts(
 	srcToMediaId: Map<string, string>,
 ): InputPart[] {
 	const parts: InputPart[] = []
+	const usedMediaIds = new Set<string>()
 	for (const seg of segments) {
 		if (!seg || (seg.type !== 'text' && seg.type !== 'image')) continue
 		if (seg.type === 'text') {
-			if (!seg.text.trim()) continue
+			const trimmed = seg.text.replace(/\s+/g, ' ').trim()
+			if (!trimmed) continue
 			const last = parts[parts.length - 1]
-			if (last && last.type === 'text') last.text += seg.text
-			else parts.push({ type: 'text', text: seg.text })
+			if (last && last.type === 'text') last.text += ' ' + trimmed
+			else parts.push({ type: 'text', text: trimmed })
 		} else {
 			const mediaId = srcToMediaId.get(seg.src)
-			if (mediaId) parts.push({ type: 'image', mediaId })
+			if (mediaId && !usedMediaIds.has(mediaId)) {
+				usedMediaIds.add(mediaId)
+				parts.push({ type: 'image', mediaId })
+			}
 		}
+	}
+	// Ensure every downloaded image is represented in ordered parts.
+	for (const mediaId of srcToMediaId.values()) {
+		if (!usedMediaIds.has(mediaId)) parts.push({ type: 'image', mediaId })
 	}
 	return parts
 }
@@ -459,8 +590,12 @@ async function handleContextMenu(
 	const tabId = tab.id
 	const role = info.menuItemId === 'select-context' ? 'context' : 'input'
 	regionPickRoles.set(tabId, role)
-	const started = await sendToContent(tabId, { type: 'capture:startRegionPick' })
-	if (!started.ok) regionPickRoles.delete(tabId)
+	await savePickRole(REGION_PICK_STORAGE_KEY, tabId, role)
+	const started = await sendToContent(tabId, { type: 'capture:startRegionPick', role })
+	if (!started.ok) {
+		regionPickRoles.delete(tabId)
+		await savePickRole(REGION_PICK_STORAGE_KEY, tabId, null)
+	}
 }
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -486,8 +621,16 @@ async function handle(
 ): Promise<unknown> {
 	switch (request.type) {
 		case 'getSnapshot': {
-			const capture = await captureFor(request.tabId)
-			return { ok: true, ...(await coordinator.getSnapshot(request.tabId, capture)) }
+			const capture =
+				request.tabId > 0
+					? await captureFor(request.tabId)
+					: { selection: null, canPrefill: false, canPick: false }
+			if (request.tabId > 0 && badgeAlerts.delete(request.tabId)) scheduleBadges()
+			return {
+				ok: true,
+				...(await coordinator.getSnapshot(request.tabId, capture)),
+				captureError: await getCaptureError(request.tabId),
+			}
 		}
 		case 'startRun':
 			return coordinator.startRun(request.tabId)
@@ -495,6 +638,7 @@ async function handle(
 			return coordinator.cancelRun(request.runId)
 		case 'resetDraft':
 			suppressedSelectionSigs.delete(request.tabId)
+			await setCaptureError(request.tabId, null)
 			return coordinator.resetDraft(request.tabId)
 		case 'setResultSeen': {
 			const response = await coordinator.setResultSeen(request.tabId, request.runId)
@@ -543,18 +687,29 @@ async function handle(
 			)
 		}
 		case 'startImagePick': {
-			imagePickRoles.set(request.tabId, request.role === 'context' ? 'context' : 'input')
-			const started = await sendToContent(request.tabId, { type: 'capture:startImagePick' })
-			if (!started.ok) imagePickRoles.delete(request.tabId)
+			const role = request.role === 'context' ? 'context' : 'input'
+			imagePickRoles.set(request.tabId, role)
+			await savePickRole(IMAGE_PICK_STORAGE_KEY, request.tabId, role)
+			const started = await sendToContent(request.tabId, { type: 'capture:startImagePick', role })
+			if (!started.ok) {
+				imagePickRoles.delete(request.tabId)
+				await savePickRole(IMAGE_PICK_STORAGE_KEY, request.tabId, null)
+			}
 			return started
 		}
 		case 'stopImagePick':
 			imagePickRoles.delete(request.tabId)
+			await savePickRole(IMAGE_PICK_STORAGE_KEY, request.tabId, null)
 			return sendToContent(request.tabId, { type: 'capture:stopImagePick' })
 		case 'startRegionPick': {
-			regionPickRoles.set(request.tabId, request.role === 'context' ? 'context' : 'input')
-			const started = await sendToContent(request.tabId, { type: 'capture:startRegionPick' })
-			if (!started.ok) regionPickRoles.delete(request.tabId)
+			const role = request.role === 'context' ? 'context' : 'input'
+			regionPickRoles.set(request.tabId, role)
+			await savePickRole(REGION_PICK_STORAGE_KEY, request.tabId, role)
+			const started = await sendToContent(request.tabId, { type: 'capture:startRegionPick', role })
+			if (!started.ok) {
+				regionPickRoles.delete(request.tabId)
+				await savePickRole(REGION_PICK_STORAGE_KEY, request.tabId, null)
+			}
 			return started
 		}
 		case 'listModels': {
@@ -578,12 +733,23 @@ async function handle(
 			}
 			const result = await fetchModelList(draft as Parameters<typeof fetchModelList>[0])
 			if (result.ok && typeof draft.id === 'string') {
-				const list = settingsBefore.endpoints.list.map((endpoint) =>
-					endpoint.id === draft.id
-						? { ...endpoint, models: { list: result.models, fetchedAt: result.fetchedAt } }
-						: endpoint,
-				)
-				await writeSettingsKey(localArea, 'endpoints', { ...settingsBefore.endpoints, list })
+				// Re-read settings after the fetch so concurrent edits or deletions are not overwritten.
+				const fresh = (await readSettings(localArea)).settings
+				const freshEntry = fresh.endpoints.list.find((e) => e.id === draft.id)
+				if (
+					freshEntry &&
+					freshEntry.url === draft.url &&
+					freshEntry.apiType === draft.apiType &&
+					(freshEntry.apiKey ?? '') === (draft.apiKey ?? '') &&
+					(freshEntry.modelsUrl ?? '') === (draft.modelsUrl ?? '')
+				) {
+					const list = fresh.endpoints.list.map((endpoint) =>
+						endpoint.id === draft.id
+							? { ...endpoint, models: { list: result.models, fetchedAt: result.fetchedAt } }
+							: endpoint,
+					)
+					await writeSettingsKey(localArea, 'endpoints', { ...fresh.endpoints, list })
+				}
 			}
 			return result
 		}
@@ -615,7 +781,8 @@ async function handle(
 			}
 			const segments = Array.isArray(request.segments) ? request.segments : []
 			const text = typeof request.text === 'string' ? request.text : ''
-			const role = regionPickRoles.get(tabId) ?? 'input'
+			const savedRole = await takeSavedPickRole(REGION_PICK_STORAGE_KEY, tabId)
+			const role = request.role ?? savedRole ?? regionPickRoles.get(tabId) ?? 'input'
 			regionPickRoles.delete(tabId)
 			const applied =
 				role === 'context'
@@ -628,17 +795,16 @@ async function handle(
 							sourceUrl,
 						)
 			await suppressCurrentPageSelection(tabId)
-			try {
-				await chrome.action.openPopup()
-			} catch {
-				// opening the popup failed (e.g. no user gesture); the capture stays in the draft
-			}
+			const failedImages = applied.ok && 'failedImages' in applied ? (applied.failedImages ?? 0) : 0
+			if (!applied.ok || failedImages > 0) flagTabBadge(tabId)
+			await openPopupOrBadge(tabId, role === 'context')
 			return applied
 		}
 		case 'capture:imagePicked': {
 			if (sender.tab?.id === undefined) return { ok: false, code: 'NO_TAB' } satisfies ApiError
 			const tabId = sender.tab.id
-			const role = imagePickRoles.get(tabId) ?? 'input'
+			const savedRole = await takeSavedPickRole(IMAGE_PICK_STORAGE_KEY, tabId)
+			const role = request.role ?? savedRole ?? imagePickRoles.get(tabId) ?? 'input'
 			imagePickRoles.delete(tabId)
 			const loaded = await loadImageCapture(
 				tabId,

@@ -15,7 +15,7 @@
 		UI_LOCALES,
 		t,
 	} from '../i18n'
-	import { DEFAULT_ROLE_ID, isUiLanguage } from '../../model/schema'
+	import { DEFAULT_ROLE_ID, KEYS, isUiLanguage } from '../../model/schema'
 	import { allRoles } from '../../prompt/getSystemRole'
 	import type { Endpoint, FsDefaults, FsRagEndpoints, FsRoles, Settings } from '../../model/types'
 	import { emptyEndpoint } from './templates'
@@ -28,23 +28,27 @@
 	let version = $state('')
 	let loading = $state(true)
 	let uiLocale = $state(currentLocale())
+	let loadSeq = 0
 
 	$effect(() => {
 		document.documentElement.lang = uiLocale
 	})
 
 	const settings = $derived(snapshot?.settings ?? null)
-	const rolesKey = $derived(settings ? JSON.stringify(settings.roles) : '')
-	const defaultsKey = $derived(settings ? JSON.stringify(settings.defaults) : '')
-	const ragKey = $derived(settings ? JSON.stringify(settings.ragEndpoints) : '')
 
 	async function load(): Promise<void> {
-		const response = await chrome.runtime.sendMessage({ type: 'getSnapshot', tabId: 0 })
-		if (response?.ok) {
-			snapshot = response
-			loading = false
-		} else {
-			errorKey = response?.code ?? 'STORAGE_ERROR'
+		const seq = ++loadSeq
+		try {
+			const response = await chrome.runtime.sendMessage({ type: 'getSnapshot', tabId: 0 })
+			if (seq !== loadSeq) return
+			if (response?.ok) {
+				snapshot = response
+				loading = false
+			} else {
+				errorKey = response?.code ?? 'STORAGE_ERROR'
+			}
+		} catch {
+			if (seq === loadSeq) errorKey = 'STORAGE_ERROR'
 		}
 	}
 
@@ -142,7 +146,12 @@
 			await load()
 			if (settings && !settings.ui.hasSeenIntroduction) intro = true
 		})()
-		const listener = () => void load()
+		const settingsKeys = [KEYS.endpoints, KEYS.roles, KEYS.defaults, KEYS.ragEndpoints, KEYS.ui]
+		const listener = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
+			if (areaName !== 'local') return
+			if (!settingsKeys.some((key) => key in changes)) return
+			void load()
+		}
 		chrome.storage.onChanged.addListener(listener)
 		const unsubscribeLocale = onLocaleChange(() => {
 			uiLocale = currentLocale()
@@ -249,21 +258,17 @@
 
 			<section id="roles" class="fs-card fs-section" aria-labelledby="roles-heading">
 				<h2 id="roles-heading">{t('role.section')}</h2>
-				{#key rolesKey}<RoleEditor roles={settings.roles} onsave={saveRoles} />{/key}
+				<RoleEditor roles={settings.roles} onsave={saveRoles} />
 			</section>
 
 			<section id="answer" class="fs-card fs-section" aria-labelledby="answer-heading">
 				<h2 id="answer-heading">{t('answer.section')}</h2>
-				{#key defaultsKey}<SamplingForm
-						defaults={settings.defaults}
-						roles={settings.roles}
-						onsave={saveDefaults}
-					/>{/key}
+				<SamplingForm defaults={settings.defaults} roles={settings.roles} onsave={saveDefaults} />
 			</section>
 
 			<section id="rag" class="fs-card fs-section" aria-labelledby="rag-heading">
 				<h2 id="rag-heading">{t('rag.section')}</h2>
-				{#key ragKey}<RagList ragEndpoints={settings.ragEndpoints} onsave={saveRag} />{/key}
+				<RagList ragEndpoints={settings.ragEndpoints} onsave={saveRag} />
 			</section>
 
 			<section id="privacy" class="fs-card" aria-labelledby="privacy-heading">

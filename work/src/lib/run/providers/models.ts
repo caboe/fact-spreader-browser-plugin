@@ -1,6 +1,10 @@
 import type { ApiType, ApiError, Endpoint } from '../../model/types'
 import { buildPayload, headersFor } from '../payload'
 import { defaultSampling } from '../../model/schema'
+import { readStream } from '../stream'
+
+export const DIRECTORY_TIMEOUT_MS = 15_000
+export const TEST_ENDPOINT_TIMEOUT_MS = 15_000
 
 export type ModelDirectoryResult = { ok: true; models: string[]; fetchedAt: number } | ApiError
 
@@ -70,6 +74,7 @@ function statusError(status: number): ApiError {
 export async function fetchModelList(
 	endpoint: Pick<Endpoint, 'url' | 'apiType' | 'apiKey' | 'modelsUrl'>,
 	fetchImpl: typeof fetch = (...args) => fetch(...args),
+	options: { timeoutMs?: number } = {},
 ): Promise<ModelDirectoryResult> {
 	const modelsUrl = modelsUrlFor(endpoint)
 	if (!urlIsValid(modelsUrl)) return { ok: false, code: 'BAD_RESPONSE' }
@@ -86,6 +91,7 @@ export async function fetchModelList(
 			redirect: 'error',
 			credentials: 'omit',
 			cache: 'no-store',
+			signal: AbortSignal.timeout(options.timeoutMs ?? DIRECTORY_TIMEOUT_MS),
 		})
 	} catch {
 		return { ok: false, code: 'NETWORK' }
@@ -117,13 +123,14 @@ export interface TestEndpointResult {
 	latencyMs: number
 }
 
-/** Sends a tiny real request, aborts after the first text fragment. */
+/** Sends a tiny real request, resolves ok only after a non-empty text or reasoning delta. */
 export async function testEndpoint(
 	draft: Pick<Endpoint, 'url' | 'model' | 'apiKey' | 'apiType' | 'maxTokens' | 'rolePlacement'>,
 	fetchImpl: typeof fetch = (...args) => fetch(...args),
+	options: { timeoutMs?: number } = {},
 ): Promise<TestEndpointResult | ApiError> {
 	const startedAt = Date.now()
-	const options = {
+	const endpointOptions = {
 		apiType: draft.apiType,
 		url: draft.url,
 		model: draft.model,
@@ -141,47 +148,57 @@ export async function testEndpoint(
 		},
 		media: null,
 	}
-	let payload = buildPayload(options)
 	const controller = new AbortController()
-	let response: Response
-	try {
-		response = await fetchImpl(payload.url, { ...payload.init, signal: controller.signal })
-		if (response.status === 400) {
-			const fallback = buildPayload({ ...options, thinkingMode: 'default' })
-			if (fallback.init.body !== payload.init.body) {
-				payload = fallback
-				response = await fetchImpl(payload.url, { ...payload.init, signal: controller.signal })
-			}
-		}
-	} catch {
-		return { ok: false, code: 'NETWORK' }
-	}
-	if (!response.ok) {
+	let timedOut = false
+	const timer = setTimeout(() => {
+		timedOut = true
 		controller.abort()
-		return statusError(response.status)
-	}
-	if (!response.body) return { ok: false, code: 'BAD_RESPONSE' }
-	const reader = response.body.getReader()
+	}, options.timeoutMs ?? TEST_ENDPOINT_TIMEOUT_MS)
 	try {
-		for (;;) {
-			const step = await reader.read()
-			if (step.done) break
-			const text = new TextDecoder().decode(step.value)
-			if (text.includes('"content"') || text.includes('"text"') || text.includes('"text_delta"')) {
-				controller.abort()
-				break
+		let payload = buildPayload(endpointOptions)
+		let response: Response
+		try {
+			response = await fetchImpl(payload.url, { ...payload.init, signal: controller.signal })
+			if (response.status === 400) {
+				const fallback = buildPayload({ ...endpointOptions, thinkingMode: 'default' })
+				if (fallback.init.body !== payload.init.body) {
+					payload = fallback
+					response = await fetchImpl(payload.url, { ...payload.init, signal: controller.signal })
+				}
+			}
+		} catch {
+			return { ok: false, code: 'NETWORK' }
+		}
+		if (!response.ok) return statusError(response.status)
+		if (!response.body) return { ok: false, code: 'BAD_RESPONSE' }
+		if (response.headers?.get?.('content-type')?.toLowerCase().includes('text/html')) {
+			return { ok: false, code: 'BAD_RESPONSE' }
+		}
+		let gotText = false
+		try {
+			await readStream(
+				response.body,
+				draft.apiType,
+				(delta) => {
+					if (delta.text?.trim() || delta.reasoning?.trim()) gotText = true
+				},
+				{ shouldStop: () => gotText, signal: controller.signal },
+			)
+		} catch (error) {
+			if (timedOut) return { ok: false, code: 'NETWORK' }
+			if (controller.signal.aborted) return { ok: false, code: 'NETWORK' }
+			return {
+				ok: false,
+				code: 'BAD_RESPONSE',
+				detail: error instanceof Error ? error.message : undefined,
 			}
 		}
-	} catch {
-		// aborting the reader after the first fragment is expected
+		if (timedOut || !gotText) return { ok: false, code: 'BAD_RESPONSE' }
+		return { ok: true, model: draft.model, latencyMs: Date.now() - startedAt }
 	} finally {
-		try {
-			await reader.cancel()
-		} catch {
-			// ignore
-		}
+		clearTimeout(timer)
+		if (!controller.signal.aborted) controller.abort()
 	}
-	return { ok: true, model: draft.model, latencyMs: Date.now() - startedAt }
 }
 
 export function findEndpointDraft(value: unknown): Partial<Endpoint> | null {

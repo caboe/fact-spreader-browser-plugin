@@ -792,3 +792,98 @@ describe('interleaved page selection payload', () => {
 		expect(systemPrompt).not.toContain('undefined')
 	})
 })
+
+describe('Sprint 2 coordinator races and RAG cancellation', () => {
+	it('refuses pageSelectionFromContent during an active run for the tab without clobbering the draft', async () => {
+		const ctrl = controlledStream()
+		const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+			init?.signal?.addEventListener('abort', () => ctrl.fail())
+			return { ok: true, status: 200, statusText: 'OK', body: ctrl.stream } as unknown as Response
+		}) as unknown as typeof fetch
+		const { coord, session } = await setup(fetchImpl)
+		const started = await coord.startRun(1)
+		const runId = (started as { runId: string }).runId
+		await waitFor(() => session.state.activeRun?.runId === runId)
+
+		const res = await coord.pageSelectionFromContent(1, 'Neue Seitenauswahl', 'https://example.com')
+		expect(res).toMatchObject({ ok: false, code: 'RUN_ACTIVE' })
+		expect(session.getDraft(1)?.input.text).toBe('Die Erde ist flach')
+		expect(session.getDraft(1)?.result?.runId).toBe(runId)
+
+		ctrl.push('data: {"choices":[{"delta":{"content":"Ende"}}]}\n\n')
+		await coord.cancelRun(runId)
+		expect(session.getDraft(1)?.result?.state).toBe('CANCELLED')
+	})
+
+	it('merges progress writes onto the latest session draft and preserves seen=true', async () => {
+		const ctrl = controlledStream()
+		const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+			init?.signal?.addEventListener('abort', () => ctrl.fail())
+			return { ok: true, status: 200, statusText: 'OK', body: ctrl.stream } as unknown as Response
+		}) as unknown as typeof fetch
+		const { coord, session } = await setup(fetchImpl)
+		const started = await coord.startRun(1)
+		const runId = (started as { runId: string }).runId
+		ctrl.push('data: {"choices":[{"delta":{"content":"Teil1 "}}]}\n\n')
+		await waitFor(() => session.getDraft(1)?.result?.text.includes('Teil1'))
+
+		// External updates while the run streams: context change and result marked seen.
+		await coord.updateDraft(1, { context: { enabled: true, text: 'Waehrenddessen ergaenzt' } })
+		expect(await coord.setResultSeen(1, runId)).toEqual({ ok: true })
+		expect(session.getDraft(1)?.result?.seen).toBe(true)
+
+		// Give at least 250 ms of stream time so a non-forced persistProgress also runs,
+		// or force via more text and finish.
+		await new Promise((r) => setTimeout(r, 280))
+		ctrl.push('data: {"choices":[{"delta":{"content":"Teil2"}}]}\n\n')
+		ctrl.push('data: [DONE]\n\n')
+		ctrl.close()
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FINISHED')
+		const draft = session.getDraft(1)!
+		expect(draft.context.text).toBe('Waehrenddessen ergaenzt')
+		expect(draft.result?.text).toBe('Teil1 Teil2')
+		expect(draft.result?.seen).toBe(true)
+		expect(session.state.activeRun).toBeNull()
+	})
+
+	it('aborts an in-flight RAG request on cancelRun without adding unreachable warnings', async () => {
+		let ragSignal: AbortSignal | undefined
+		const fetchImpl = vi.fn(async (url: unknown, init?: RequestInit) => {
+			if (String(url).includes('/rag')) {
+				ragSignal = init?.signal ?? undefined
+				return new Promise<Response>((_resolve, reject) => {
+					init?.signal?.addEventListener('abort', () => {
+						reject(new DOMException('Aborted', 'AbortError'))
+					})
+				})
+			}
+			return sseResponse(['data: {"choices":[{"delta":{"content":"ok"}}]}\n\n', 'data: [DONE]\n\n'])
+		}) as unknown as typeof fetch
+		const { coord, session, local } = await setup(fetchImpl)
+		local.data[KEYS.defaults] = { ...defaultDefaults(), useRag: true, ragEndpointIds: ['r1'] }
+		local.data[KEYS.ragEndpoints] = {
+			list: [
+				{
+					id: 'r1',
+					title: 'Wissen',
+					url: 'http://127.0.0.1:9999/rag',
+					apiKey: '',
+					mode: 'hybrid',
+					top_k: 5,
+				},
+			],
+		}
+		const started = await coord.startRun(1)
+		const runId = (started as { runId: string }).runId
+		await waitFor(() => session.getDraft(1)?.result?.state === 'FETCHING_RAG' && Boolean(ragSignal))
+		expect(ragSignal).toBeInstanceOf(AbortSignal)
+
+		await coord.cancelRun(runId)
+		await waitFor(() => session.getDraft(1)?.result?.state === 'CANCELLED')
+		await new Promise((r) => setTimeout(r, 20))
+		const result = session.getDraft(1)?.result
+		expect(result?.state).toBe('CANCELLED')
+		expect(result?.warnings.join(' ')).not.toContain('nicht erreichbar')
+		expect(coord.hasActiveRun()).toBe(false)
+	})
+})

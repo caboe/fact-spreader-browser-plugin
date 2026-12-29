@@ -9,17 +9,75 @@ export interface MinimalNode {
 	tagName?: string
 	childNodes?: ArrayLike<MinimalNode>
 	src?: string
+	currentSrc?: string
 	getAttribute?: (name: string) => string | null
 }
+
+const BLOCK_TAGS = new Set([
+	'P',
+	'DIV',
+	'SECTION',
+	'ARTICLE',
+	'LI',
+	'UL',
+	'OL',
+	'H1',
+	'H2',
+	'H3',
+	'H4',
+	'H5',
+	'H6',
+	'BLOCKQUOTE',
+	'PRE',
+	'TR',
+	'TABLE',
+	'HEADER',
+	'FOOTER',
+	'ASIDE',
+	'MAIN',
+	'FIGURE',
+	'FIGCAPTION',
+	'DD',
+	'DT',
+])
 
 function resolveHttpUrl(raw: string | undefined, baseUrl: string): string | null {
 	if (!raw) return null
 	try {
-		const url = new URL(raw, baseUrl).href
+		const url = new URL(raw.trim(), baseUrl).href
 		return /^https?:/i.test(url) ? url : null
 	} catch {
 		return null
 	}
+}
+
+function firstSrcsetUrl(srcset: string | null | undefined): string | undefined {
+	if (!srcset) return undefined
+	const first = srcset.split(',')[0]?.trim()
+	const url = first?.split(/\s+/)[0]
+	return url || undefined
+}
+
+/**
+ * Resolves an image URL from a DOM node or clone. Prefers currentSrc, handles
+ * src="" with srcset, and avoids img.src which resolves src="" to the page URL.
+ */
+export function imageUrlFromNode(node: MinimalNode, baseUrl: string): string | null {
+	const current = resolveHttpUrl(node.currentSrc || undefined, baseUrl)
+	if (current) return current
+	if (node.getAttribute) {
+		const attrSrc = node.getAttribute('src')
+		const attrUrl = resolveHttpUrl(attrSrc ?? undefined, baseUrl)
+		if (attrUrl) return attrUrl
+		const srcsetUrl =
+			resolveHttpUrl(firstSrcsetUrl(node.getAttribute('srcset')), baseUrl) ??
+			resolveHttpUrl(node.getAttribute('data-src') ?? undefined, baseUrl)
+		if (srcsetUrl) return srcsetUrl
+		// Only trust the .src property when no empty src="" attribute is present.
+		if (attrSrc === null) return resolveHttpUrl(node.src, baseUrl)
+		return null
+	}
+	return resolveHttpUrl(node.src, baseUrl)
 }
 
 /**
@@ -59,13 +117,25 @@ function segmentsFromRoots(
 			const tag = (node.tagName ?? '').toUpperCase()
 			if (tag === 'SCRIPT' || tag === 'STYLE') return
 			if (tag === 'IMG') {
-				const url = resolveHttpUrl(node.getAttribute?.('src') ?? node.src, baseUrl)
+				const url = imageUrlFromNode(node, baseUrl)
 				if (!url || seen.has(url) || imageCount >= max) return
 				seen.add(url)
 				imageCount++
 				raw.push({ type: 'image', src: url })
 				return
 			}
+			if (tag === 'BR') {
+				raw.push({ type: 'text', text: ' ' })
+				return
+			}
+			const isBlock = BLOCK_TAGS.has(tag)
+			if (isBlock) raw.push({ type: 'text', text: ' ' })
+			const children = node.childNodes
+			if (children) {
+				for (let i = 0; i < children.length; i++) walk(children[i])
+			}
+			if (isBlock) raw.push({ type: 'text', text: ' ' })
+			return
 		}
 		const children = node.childNodes
 		if (!children) return
@@ -74,11 +144,11 @@ function segmentsFromRoots(
 
 	for (const root of roots) walk(root)
 
-	// Merge neighbouring text nodes and drop pure-whitespace gaps.
+	// Merge adjacent text runs (including whitespace nodes between inline elements),
+	// then normalize whitespace and trim outer edges of each text segment.
 	const merged: PageSelectionSegment[] = []
 	for (const seg of raw) {
 		if (seg.type === 'text') {
-			if (!seg.text.trim()) continue
 			const last = merged[merged.length - 1]
 			if (last && last.type === 'text') last.text += seg.text
 			else merged.push({ ...seg })
@@ -86,7 +156,50 @@ function segmentsFromRoots(
 			merged.push(seg)
 		}
 	}
-	return merged
+	const out: PageSelectionSegment[] = []
+	for (const seg of merged) {
+		if (seg.type !== 'text') {
+			out.push(seg)
+			continue
+		}
+		const text = seg.text.replace(/\s+/g, ' ').trim()
+		if (text) out.push({ type: 'text', text })
+	}
+	return out
+}
+
+/**
+ * Maps cloned image URLs (often placeholders or srcset fallbacks) to live
+ * currentSrc URLs and ensures every live image intersecting the selection is
+ * present as an image segment so ordered payload parts never drop images.
+ */
+export function reconcileSelectionImages(
+	segments: PageSelectionSegment[],
+	liveImageSrcs: string[],
+	srcAliases?: Map<string, string>,
+	max = MAX_SELECTION_IMAGES,
+): { segments: PageSelectionSegment[]; imageSrcs: string[] } {
+	const out: PageSelectionSegment[] = []
+	const seenImages = new Set<string>()
+	for (const seg of segments) {
+		if (seg.type === 'text') {
+			if (seg.text.trim()) out.push({ type: 'text', text: seg.text })
+			continue
+		}
+		const mapped = srcAliases?.get(seg.src) ?? seg.src
+		if (!/^https?:/i.test(mapped) || seenImages.has(mapped) || seenImages.size >= max) continue
+		seenImages.add(mapped)
+		out.push({ type: 'image', src: mapped })
+	}
+	for (const src of liveImageSrcs) {
+		if (!/^https?:/i.test(src) || seenImages.has(src) || seenImages.size >= max) continue
+		seenImages.add(src)
+		out.push({ type: 'image', src })
+	}
+	const imageSrcs = out
+		.filter((s): s is { type: 'image'; src: string } => s.type === 'image')
+		.map((s) => s.src)
+	return { segments: out, imageSrcs }
 }
 
 /**

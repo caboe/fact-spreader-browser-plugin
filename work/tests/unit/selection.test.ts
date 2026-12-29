@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
 	commonParentElement,
 	segmentsFromNode,
+	reconcileSelectionImages,
 	selectedImageSrcs,
 	selectionSegments,
 } from '../../src/lib/capture/selection'
@@ -168,5 +169,75 @@ describe('segmentsFromNode', () => {
 		expect(segmentsFromNode(img as never, 'https://example.com/')).toEqual([
 			{ type: 'image', src: 'https://example.com/direkt.png' },
 		])
+	})
+})
+
+describe('selection text separators and image resolution (Sprint 2)', () => {
+	const text = (value: string) => ({ nodeType: 3, nodeValue: value })
+	const el = (tagName: string, childNodes: unknown[]) => ({ nodeType: 1, tagName, childNodes })
+	const selectFrag = (frag: unknown) => ({
+		rangeCount: 1,
+		getRangeAt: () => ({ cloneContents: () => frag }),
+	})
+
+	it('keeps inline whitespace between spans so words do not glue together', () => {
+		const frag = el('SPAN', [
+			el('SPAN', [text('Klimawandel')]),
+			text(' '),
+			el('SPAN', [text('ist real')]),
+		])
+		expect(selectionSegments(selectFrag(frag) as never, 'https://example.com/')).toEqual([
+			{ type: 'text', text: 'Klimawandel ist real' },
+		])
+	})
+
+	it('inserts separators at block boundaries instead of concatenating paragraphs', () => {
+		const frag = el('DIV', [el('P', [text('Alpha')]), el('P', [text('Beta')])])
+		expect(selectionSegments(selectFrag(frag) as never, 'https://example.com/')).toEqual([
+			{ type: 'text', text: 'Alpha Beta' },
+		])
+	})
+
+	it('resolves srcset when src="" without falling back to the page URL', () => {
+		const lazy = {
+			nodeType: 1,
+			tagName: 'IMG',
+			src: 'https://example.com/article',
+			getAttribute: (name: string) => {
+				if (name === 'src') return ''
+				if (name === 'srcset')
+					return 'https://cdn.example.com/img-800.jpg 800w, https://cdn.example.com/img-400.jpg 400w'
+				return null
+			},
+		}
+		expect(selectionSegments(selectFrag(lazy) as never, 'https://example.com/article')).toEqual([
+			{ type: 'image', src: 'https://cdn.example.com/img-800.jpg' },
+		])
+	})
+
+	it('prefers currentSrc on live nodes and reconciles missing live images into segments', () => {
+		const liveImg = {
+			nodeType: 1,
+			tagName: 'IMG',
+			currentSrc: 'https://cdn.example.com/full.jpg',
+			src: 'https://cdn.example.com/thumb.jpg',
+			getAttribute: (name: string) => (name === 'src' ? 'https://cdn.example.com/thumb.jpg' : null),
+		}
+		const segs = selectionSegments(selectFrag(liveImg) as never, 'https://example.com/')
+		expect(segs).toEqual([{ type: 'image', src: 'https://cdn.example.com/full.jpg' }])
+
+		const reconciled = reconcileSelectionImages(
+			[
+				{ type: 'text', text: 'Text davor' },
+				{ type: 'image', src: 'https://cdn.example.com/thumb.jpg' },
+			],
+			['https://cdn.example.com/full.jpg', 'https://cdn.example.com/second-current.jpg'],
+			new Map([['https://cdn.example.com/thumb.jpg', 'https://cdn.example.com/full.jpg']]),
+		)
+		expect(reconciled.imageSrcs).toEqual([
+			'https://cdn.example.com/full.jpg',
+			'https://cdn.example.com/second-current.jpg',
+		])
+		expect(reconciled.segments.filter((s) => s.type === 'image')).toHaveLength(2)
 	})
 })

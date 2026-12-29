@@ -425,3 +425,88 @@ test('max-tokens number input saves and clears without error, and role ids are v
 		await context.close()
 	}
 })
+
+test('listModels does not overwrite concurrent endpoint edits or resurrect deleted endpoints', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		provider.routes.set('/v1/models', async (_req, res) => {
+			await new Promise((r) => setTimeout(r, 500))
+			provider.json(res, 200, { data: [{ id: 'late-model' }] })
+		})
+		const page = await context.newPage()
+		await page.goto('chrome-extension://' + extensionId + '/options.html')
+		await page.waitForSelector('[data-testid="options-title"]')
+		const ep = h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions', title: 'Original' })
+		await h.saveEndpoint(page, ep)
+
+		// 1. Concurrent rename during model fetch must survive.
+		const firstFetch = h.send<{ ok: boolean }>(page, {
+			type: 'listModels',
+			endpointDraft: ep,
+			force: true,
+		})
+		await new Promise((r) => setTimeout(r, 120))
+		const renamed = { ...ep, title: 'Umbenannt waehrend Fetch' }
+		expect(
+			(
+				await h.send<{ ok: boolean }>(page, {
+					type: 'saveSettings',
+					key: 'endpoints',
+					value: { selectedId: ep.id, lastUsedId: ep.id, list: [renamed] },
+				})
+			).ok,
+		).toBe(true)
+		await firstFetch
+		const afterRename = (await settingsOf(worker)).settings['fs:endpoints'] as {
+			list: { title: string; models?: { list: string[] } | null }[]
+		}
+		expect(afterRename.list[0].title).toBe('Umbenannt waehrend Fetch')
+		expect(afterRename.list[0].models?.list).toEqual(['late-model'])
+
+		// 2. Deleting the endpoint during model fetch must not resurrect it.
+		const secondFetch = h.send<{ ok: boolean }>(page, {
+			type: 'listModels',
+			endpointDraft: renamed,
+			force: true,
+		})
+		await new Promise((r) => setTimeout(r, 120))
+		await h.send(page, {
+			type: 'saveSettings',
+			key: 'endpoints',
+			value: { selectedId: null, lastUsedId: null, list: [] },
+		})
+		await secondFetch
+		const afterDelete = (await settingsOf(worker)).settings['fs:endpoints'] as {
+			list: unknown[]
+		}
+		expect(afterDelete.list).toEqual([])
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
+test('saving one role does not discard unsaved edits in other role editors (no key remount)', async () => {
+	const { context, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto('chrome-extension://' + extensionId + '/options.html')
+		await page.waitForSelector('[data-testid="options-title"]')
+
+		await page.click('[data-testid="role-template-toggle"]')
+		const unsavedTemplate = 'UNGESPEICHERTE VORLAGE {roleStyle} {wordCount}'
+		await page.fill('[data-testid="role-template"]', unsavedTemplate)
+
+		// Save an unrelated builtin override.
+		await page.click('[data-testid="role-toggle-satirist"]')
+		await page.fill('#role-text-satirist', 'Geaenderter Satiriker')
+		await page.click('[data-testid="role-save-satirist"]')
+
+		// Template textarea must still hold the unsaved draft, and save button still usable.
+		await expect(page.locator('[data-testid="role-template"]')).toHaveValue(unsavedTemplate)
+	} finally {
+		await context.close()
+	}
+})

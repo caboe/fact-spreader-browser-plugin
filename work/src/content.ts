@@ -2,6 +2,7 @@
 
 import {
 	commonParentElement,
+	reconcileSelectionImages,
 	segmentsFromNode,
 	selectedImageSrcs,
 	selectionSegments,
@@ -146,6 +147,7 @@ function stopImagePick(): void {
 }
 
 let regionPickActive = false
+let regionPickRole: 'input' | 'context' = 'input'
 let regionStartEl: Element | null = null
 let regionHoverEl: Element | null = null
 let regionCommonEl: Element | null = null
@@ -252,6 +254,7 @@ function regionMouseUpHandler(event: MouseEvent): void {
 	event.stopImmediatePropagation()
 	const endEl = eventElement(event)
 	const chosen = commonParentElement(regionStartEl, endEl) ?? endEl
+	const role = regionPickRole
 	stopRegionPick()
 	if (!chosen) return
 	clearChosenRegion()
@@ -267,6 +270,7 @@ function regionMouseUpHandler(event: MouseEvent): void {
 		text,
 		segments,
 		sourceUrl: location.href,
+		role,
 	})
 }
 
@@ -301,7 +305,8 @@ function clearChosenRegion(): void {
 	regionChosenEl = null
 }
 
-function startRegionPick(): void {
+function startRegionPick(role: 'input' | 'context' = 'input'): void {
+	regionPickRole = role
 	if (regionPickActive) return
 	stopImagePick()
 	ensureRegionStyle()
@@ -320,6 +325,7 @@ function startRegionPick(): void {
 function stopRegionPick(): void {
 	if (!regionPickActive) return
 	regionPickActive = false
+	regionPickRole = 'input'
 	regionStartEl = null
 	clearRegionPreview()
 	document.documentElement.classList.remove('fs-content-region-picking')
@@ -330,65 +336,85 @@ function stopRegionPick(): void {
 	setTimeout(() => document.removeEventListener('click', regionClickHandler, true), 0)
 	document.removeEventListener('selectstart', regionSelectStartHandler, true)
 	document.removeEventListener('keydown', regionKeyDownHandler, true)
-	document.addEventListener('keydown', regionKeyDownHandler, true)
 }
 
 const globalScope = globalThis as typeof globalThis & { __factSpreaderContentLoaded?: boolean }
 
 if (!globalScope.__factSpreaderContentLoaded) {
 	globalScope.__factSpreaderContentLoaded = true
-	chrome.runtime.onMessage.addListener((message: { type?: string }, _sender, sendResponse) => {
-		if (!message || typeof message.type !== 'string') return false
-		switch (message.type) {
-			case 'capture:getSelection': {
-				const sel = window.getSelection()
-				const segments = selectionSegments(sel, location.href)
-				const imageSrcs = segments
-					.filter((s) => s.type === 'image')
-					.map((s) => (s.type === 'image' ? s.src : ''))
-					.filter(Boolean)
-				const fallbackSrcs = imageSrcs.length
-					? imageSrcs
-					: selectedImageSrcs(sel, Array.from(document.querySelectorAll('img')))
-				sendResponse({
-					ok: true,
-					text: getSelectionText(),
-					imageSrcs: fallbackSrcs,
-					segments,
-					url: location.href,
-					title: document.title,
-				})
-				return false
-			}
-			case 'capture:resolveVideo': {
-				const video = resolveVideo()
-				if (!video) {
-					sendResponse({ ok: false, code: 'NO_VIDEO' })
-				} else {
+	chrome.runtime.onMessage.addListener(
+		(message: { type?: string; role?: string }, _sender, sendResponse) => {
+			if (!message || typeof message.type !== 'string') return false
+			switch (message.type) {
+				case 'capture:getSelection': {
+					const sel = window.getSelection()
+					const rawSegments = selectionSegments(sel, location.href)
+					const allImages = Array.from(document.querySelectorAll('img'))
+					const liveSrcs = selectedImageSrcs(sel, allImages)
+					const srcAliases = new Map<string, string>()
+					if (sel && sel.rangeCount > 0) {
+						const ranges = Array.from({ length: sel.rangeCount }, (_, i) => sel.getRangeAt(i))
+						for (const img of allImages) {
+							const live = (img.currentSrc || img.src || '').trim()
+							if (!/^https?:/i.test(live)) continue
+							if (!ranges.some((r) => r.intersectsNode(img))) continue
+							srcAliases.set(live, live)
+							const attr = img.getAttribute('src')
+							if (attr?.trim()) {
+								try {
+									srcAliases.set(new URL(attr.trim(), location.href).href, live)
+								} catch {
+									// ignore invalid src attribute
+								}
+							}
+							if (img.src) srcAliases.set(img.src, live)
+						}
+					}
+					const { segments, imageSrcs } = reconcileSelectionImages(
+						rawSegments,
+						liveSrcs,
+						srcAliases,
+					)
 					sendResponse({
 						ok: true,
-						kind: 'video',
-						url: video.url,
-						videoKind: video.kind,
-						pageUrl: location.href,
+						text: getSelectionText(),
+						imageSrcs,
+						segments,
+						url: location.href,
 						title: document.title,
 					})
+					return false
 				}
-				return false
+				case 'capture:resolveVideo': {
+					const video = resolveVideo()
+					if (!video) {
+						sendResponse({ ok: false, code: 'NO_VIDEO' })
+					} else {
+						sendResponse({
+							ok: true,
+							kind: 'video',
+							url: video.url,
+							videoKind: video.kind,
+							pageUrl: location.href,
+							title: document.title,
+						})
+					}
+					return false
+				}
+				case 'capture:startImagePick':
+					startImagePick()
+					sendResponse({ ok: true })
+					return false
+				case 'capture:stopImagePick':
+					stopImagePick()
+					sendResponse({ ok: true })
+					return false
+				case 'capture:startRegionPick':
+					startRegionPick(message.role === 'context' ? 'context' : 'input')
+					sendResponse({ ok: true })
+					return false
 			}
-			case 'capture:startImagePick':
-				startImagePick()
-				sendResponse({ ok: true })
-				return false
-			case 'capture:stopImagePick':
-				stopImagePick()
-				sendResponse({ ok: true })
-				return false
-			case 'capture:startRegionPick':
-				startRegionPick()
-				sendResponse({ ok: true })
-				return false
-		}
-		return false
-	})
+			return false
+		},
+	)
 }

@@ -98,6 +98,7 @@ interface PreparedRun {
 }
 
 export const MAX_CONTEXT_IMAGES = 4
+export const RAG_TIMEOUT_MS = 15_000
 
 export function contextImageIds(context: DraftContext | null | undefined): string[] {
 	return context?.mediaIds?.length ? context.mediaIds : []
@@ -284,7 +285,7 @@ export class Coordinator {
 		}
 		this.current = current
 		current.heartbeatTimer = setInterval(() => {
-			void this.heartbeat(current)
+			void this.heartbeat(current).catch(() => {})
 		}, 20000)
 		this.change()
 		void this.execute(current, settings, endpoint, prepared.value).catch(() => {})
@@ -363,6 +364,19 @@ export class Coordinator {
 		await this.setActiveRun({ ...active, state: current.state, heartbeatAt: this.now() })
 	}
 
+	private mergeDraftResult(current: CurrentRun, result: RunResult): Draft {
+		const latest = this.deps.session.getDraft(current.tabId) ?? current.draft
+		const prevResult = latest.result?.runId === result.runId ? latest.result : undefined
+		const nextResult: RunResult = {
+			...result,
+			seen: result.seen || Boolean(prevResult?.seen),
+		}
+		current.snapshot = nextResult
+		const draft: Draft = { ...latest, result: nextResult, updatedAt: this.now() }
+		current.draft = draft
+		return draft
+	}
+
 	private async writeState(
 		current: CurrentRun,
 		state: RunState,
@@ -379,9 +393,7 @@ export class Coordinator {
 			partial: state === 'CANCELLED' || state === 'INTERRUPTED' || state === 'ERROR',
 			...extra,
 		}
-		current.snapshot = result
-		const draft: Draft = { ...current.draft, result, updatedAt: this.now() }
-		current.draft = draft
+		const draft = this.mergeDraftResult(current, result)
 		await this.deps.session.setDraft(current.tabId, draft)
 		const active = this.deps.session.state.activeRun
 		if (active?.runId === current.runId) {
@@ -406,9 +418,7 @@ export class Coordinator {
 					warnings: [...current.warnings],
 					partial: true,
 				}
-				current.snapshot = result
-				const draft: Draft = { ...current.draft, result, updatedAt: this.now() }
-				current.draft = draft
+				const draft = this.mergeDraftResult(current, result)
 				await this.deps.session.setDraft(current.tabId, draft)
 				this.change()
 			})
@@ -468,11 +478,12 @@ export class Coordinator {
 			)
 			let userText = effective.text
 
-			let useRag = settings.defaults.useRag && settings.defaults.ragEndpointIds.length > 0
+			const useRag = settings.defaults.useRag && settings.defaults.ragEndpointIds.length > 0
 			let ragPrefix = ''
 			if (useRag && userText.trim().length >= 3) {
 				await this.writeState(current, 'FETCHING_RAG')
-				const rag = await this.fetchRag(settings, userText)
+				const rag = await this.fetchRag(settings, userText, current.controller.signal)
+				if (current.controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
 				current.warnings.push(...rag.warnings)
 				if (rag.context) {
 					ragPrefix = rag.context + '\n\n'
@@ -587,16 +598,21 @@ export class Coordinator {
 			}
 
 			await this.writeState(current, 'THINKING')
-			const summary = await readStream(response.body, endpoint.apiType, (delta) => {
-				if (delta.text) {
-					if (current.state !== 'STREAMING') {
-						current.state = 'STREAMING'
+			const summary = await readStream(
+				response.body,
+				endpoint.apiType,
+				(delta) => {
+					if (delta.text) {
+						if (current.state !== 'STREAMING') {
+							current.state = 'STREAMING'
+						}
+						current.text += delta.text
 					}
-					current.text += delta.text
-				}
-				if (delta.reasoning) current.reasoning += delta.reasoning
-				void this.persistProgress(current)
-			})
+					if (delta.reasoning) current.reasoning += delta.reasoning
+					void this.persistProgress(current)
+				},
+				{ signal: current.controller.signal },
+			)
 			await this.persistProgress(current, true)
 			if ((!current.text.trim() && !current.reasoning.trim()) || !summary.completed) {
 				await this.finish(current, 'ERROR', { code: 'BAD_RESPONSE' })
@@ -632,13 +648,16 @@ export class Coordinator {
 	private async fetchRag(
 		settings: Settings,
 		query: string,
+		runSignal: AbortSignal,
 	): Promise<{ context: string; warnings: string[] }> {
 		const warnings: string[] = []
 		const contexts: string[] = []
 		for (const id of settings.defaults.ragEndpointIds) {
+			if (runSignal.aborted) throw new DOMException('Aborted', 'AbortError')
 			const endpoint = settings.ragEndpoints.list.find((entry) => entry.id === id)
 			if (!endpoint) continue
 			try {
+				const signal = AbortSignal.any([runSignal, AbortSignal.timeout(RAG_TIMEOUT_MS)])
 				const response = await this.fetchImpl(endpoint.url, {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json', 'X-API-Key': endpoint.apiKey },
@@ -646,19 +665,24 @@ export class Coordinator {
 					redirect: 'error',
 					credentials: 'omit',
 					cache: 'no-store',
+					signal,
 				})
+				if (runSignal.aborted) throw new DOMException('Aborted', 'AbortError')
 				if (!response.ok) {
 					warnings.push('RAG ' + endpoint.title + ': HTTP ' + response.status)
 					continue
 				}
 				const data: unknown = await response.json()
+				if (runSignal.aborted) throw new DOMException('Aborted', 'AbortError')
 				const text = extractRagText(data)
 				if (text)
 					contexts.push(
 						'ADDITIONAL CONTEXT FROM KNOWLEDGE GRAPH (' + endpoint.title + '):\n' + text,
 					)
 				else warnings.push('RAG ' + endpoint.title + ': leere Antwort')
-			} catch {
+			} catch (error) {
+				// User cancellation must not be swallowed as a "RAG unreachable" warning.
+				if (runSignal.aborted) throw error
 				warnings.push('RAG ' + endpoint.title + ': nicht erreichbar')
 			}
 		}
@@ -1038,6 +1062,12 @@ export class Coordinator {
 		url: string,
 		images?: { mediaIds?: string[]; mimeType?: string; parts?: InputPart[] },
 	): Promise<Ok<{ draft: Draft | null }> | ApiError> {
+		if (
+			(this.current && this.current.tabId === tabId) ||
+			this.deps.session.state.activeRun?.tabId === tabId
+		) {
+			return fail('RUN_ACTIVE')
+		}
 		const mediaIds = images?.mediaIds ?? []
 		if (!text.trim() && mediaIds.length === 0) {
 			return { ok: true, draft: this.deps.session.getDraft(tabId) }

@@ -94,12 +94,14 @@ export interface CaptureImagePickedRequest {
 	srcUrl: string
 	sourceUrl?: string
 	dataUrl?: string
+	role?: 'input' | 'context'
 }
 export interface CaptureRegionPickedRequest {
 	type: 'capture:regionPicked'
 	segments: import('../model/types').PageSelectionSegment[]
 	text?: string
 	sourceUrl?: string
+	role?: 'input' | 'context'
 }
 
 export type UiRequest =

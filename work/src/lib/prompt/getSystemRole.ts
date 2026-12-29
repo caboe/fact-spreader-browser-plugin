@@ -29,13 +29,25 @@ export function missingPlaceholders(template: string): string[] {
 	return missing
 }
 
+function formatLocalDate(date: Date): string {
+	const year = date.getFullYear()
+	const month = String(date.getMonth() + 1).padStart(2, '0')
+	const day = String(date.getDate()).padStart(2, '0')
+	return `${year}-${month}-${day}`
+}
+
 export function assembleSystemPrompt(
 	template: string,
 	roleStyle: string,
 	wordCount: number,
 	contextText?: string,
+	now: Date = new Date(),
 ): string {
-	let prompt = template.replace(/{roleStyle}/g, roleStyle).replace(/{wordCount}/g, String(wordCount))
+	let prompt =
+		template.replace(/{roleStyle}/g, roleStyle).replace(/{wordCount}/g, String(wordCount)) +
+		'\n\nCurrent date: ' +
+		formatLocalDate(now) +
+		" (today's date; treat dates before this as past and dates after this as future)."
 	const context = contextText?.trim()
 	if (context) {
 		prompt +=

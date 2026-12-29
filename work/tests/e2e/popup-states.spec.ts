@@ -18,8 +18,18 @@ test('gear button opens the options tab and reset clears the draft', async () =>
 		})
 		await expect(popup.locator('[data-testid="popup-input"]')).toHaveValue('Etwas Text')
 
+		await expect(popup.locator('[data-testid="popup-empty-hint"]')).toHaveCount(0)
 		await popup.click('[data-testid="popup-reset-btn"]')
 		await expect(popup.locator('[data-testid="popup-input"]')).toHaveValue('')
+		await expect(popup.locator('[data-testid="popup-empty-hint"]')).toBeVisible()
+		await expect(popup.locator('[data-testid="popup-check-btn"]')).toHaveCount(0)
+		await expect(popup.locator('[data-testid="popup-reset-btn"]')).toHaveCount(0)
+		await expect(popup.locator('[data-testid="popup-regionpick-btn"]')).toHaveCount(0)
+
+		await popup.fill('[data-testid="popup-input"]', 'Neue Aussage')
+		await expect(popup.locator('[data-testid="popup-check-btn"]')).toBeVisible()
+		await expect(popup.locator('[data-testid="popup-reset-btn"]')).toBeVisible()
+		await expect(popup.locator('[data-testid="popup-empty-hint"]')).toHaveCount(0)
 		const after = await worker.evaluate(async (id: number) => {
 			const raw = await chrome.storage.session.get('fs:drafts')
 			return (raw['fs:drafts'] ?? {})[String(id)] ?? null

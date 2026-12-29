@@ -150,9 +150,8 @@ const dict: Record<string, string> = {
 	'popup.result': 'Résultat',
 	'popup.noResult': 'Aucune vérification pour l’instant.',
 	'popup.running': 'Vérification en cours',
-	'popup.pickRegion': 'Sélectionner une zone',
-	'popup.regionPickActive':
-		'Sélection de zone active – cliquez et faites glisser sur la page pour choisir une zone. Échap pour annuler.',
+	'popup.emptyHint':
+		'Sélectionne du contenu directement sur la page ou fais un clic droit sur « Sélectionner du contenu » ou « Sélectionner comme contexte » pour ouvrir le mode de sélection.',
 	'popup.pickActive': 'Sélection d’image active – cliquez sur une image de la page.',
 	'popup.pickDone': 'Image prise. Ouvrez l’extension pour lancer la vérification.',
 	'popup.acknowledge': 'Compris',

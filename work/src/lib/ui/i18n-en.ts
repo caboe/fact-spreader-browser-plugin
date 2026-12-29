@@ -147,9 +147,8 @@ const dict: Record<string, string> = {
 	'popup.result': 'Result',
 	'popup.noResult': 'No check yet.',
 	'popup.running': 'Check running',
-	'popup.pickRegion': 'Select area',
-	'popup.regionPickActive':
-		'Area selection active – click and drag on the page to choose an area. Press Esc to cancel.',
+	'popup.emptyHint':
+		'Select something directly on the page, or right-click and choose “Select content” or “Select context” to open the selection mode.',
 	'popup.pickActive': 'Image picking active – click an image on the page.',
 	'popup.pickDone': 'Image taken. Open the extension to start the check.',
 	'popup.acknowledge': 'Got it',

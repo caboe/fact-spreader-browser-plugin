@@ -388,17 +388,6 @@
 		await refresh()
 	}
 
-	async function pickRegion(): Promise<void> {
-		if (tabId === null) return
-		const response = await chrome.runtime.sendMessage({ type: 'startRegionPick', tabId })
-		if (response?.ok === true) {
-			noticeInfo = true
-			notice = t('popup.regionPickActive')
-		} else {
-			showError(response?.code ?? 'NO_CONTENT_SCRIPT')
-		}
-	}
-
 	async function removeContextImage(id: string): Promise<void> {
 		if (tabId === null || isActiveHere) return
 		const remaining = contextImageIds(snapshot?.draft).filter((item) => item !== id)
@@ -520,6 +509,7 @@
 	})
 	const hasImages = $derived(draftHasImages(snapshot?.draft))
 	const hasPageSelection = $derived(draftHasPageSelection(snapshot?.draft))
+	const hasInputContent = $derived(text.trim().length > 0 || hasPageSelection)
 	const draftText = $derived(snapshot?.draft?.input.text ?? '')
 	const activeMode = $derived<ActiveInput>(
 		!hasPageSelection
@@ -883,34 +873,40 @@
 				/>
 			</div>
 
-			<div class="fs-popup-actions">
-				{#if isActiveHere}
-					<Button variant="secondary" testid="popup-cancel-btn" onclick={() => void cancel()}
-						>{t('common.cancel')}</Button
-					>
-				{:else}
-					<Button testid="popup-check-btn" onclick={() => void requestStart()}
-						>{t('popup.check')}</Button
-					>
-					<Button variant="ghost" testid="popup-reset-btn" onclick={() => void reset()}
-						>{t('common.reset')}</Button
-					>
-					<Button variant="ghost" testid="popup-regionpick-btn" onclick={() => void pickRegion()}
-						>{t('popup.pickRegion')}</Button
-					>
-				{/if}
-			</div>
+			{#if !isActiveHere}
+				<div class="fs-popup-actions">
+					{#if !hasInputContent}
+						<p class="fs-muted fs-empty-hint" data-testid="popup-empty-hint">
+							{t('popup.emptyHint')}
+						</p>
+					{:else}
+						<Button testid="popup-check-btn" onclick={() => void requestStart()}
+							>{t('popup.check')}</Button
+						>
+						<Button variant="ghost" testid="popup-reset-btn" onclick={() => void reset()}
+							>{t('common.reset')}</Button
+						>
+					{/if}
+				</div>
+			{/if}
 
 			{#if result}
 				<section aria-label={t('popup.result')} bind:this={resultSection}>
+					<p class="fs-muted fs-status-meta">
+						{result.endpointTitle} · {result.model} · {result.roleName}
+					</p>
 					<div class="fs-popup-statusrow">
 						<StatusBadge
 							text={t('state.' + result.state)}
 							tone={result.state === 'ERROR' ? 'error' : 'neutral'}
 						/>
-						<span class="fs-muted fs-status-meta"
-							>{result.endpointTitle} · {result.model} · {result.roleName}</span
-						>
+						{#if isActiveHere}
+							<div class="fs-status-cancel">
+								<Button variant="secondary" testid="popup-cancel-btn" onclick={() => void cancel()}
+									>{t('common.cancel')}</Button
+								>
+							</div>
+						{/if}
 					</div>
 					{#if isRunning}<Progress label={t('popup.running')} />{/if}
 					{#if result.error}
@@ -937,9 +933,11 @@
 						</ul>
 					{/if}
 					{#if result.text}
-						<Button variant="ghost" testid="result-copy-btn" onclick={() => void copyResult()}
-							>{copied ? '✓' : t('common.copy')}</Button
-						>
+						<div class="fs-copy-row">
+							<Button variant="ghost" testid="result-copy-btn" onclick={() => void copyResult()}
+								>{copied ? '✓' : t('common.copy')}</Button
+							>
+						</div>
 					{/if}
 				</section>
 			{:else}
@@ -968,6 +966,20 @@
 		display: flex;
 		gap: 8px;
 		flex-wrap: wrap;
+		justify-content: center;
+	}
+	.fs-copy-row {
+		display: flex;
+		justify-content: center;
+		margin-top: 12px;
+	}
+	.fs-status-cancel {
+		margin-left: auto;
+		flex-shrink: 0;
+	}
+	.fs-empty-hint {
+		margin: 0;
+		font-size: 13px;
 	}
 	.fs-thinking-toggle {
 		display: flex;
@@ -1207,13 +1219,13 @@
 	.fs-popup-statusrow {
 		display: flex;
 		align-items: center;
-		gap: 4px 8px;
-		flex-wrap: wrap;
+		gap: 8px;
 		margin-bottom: 8px;
 	}
 	.fs-status-meta {
+		margin: 0 0 6px;
+		font-size: 13px;
 		white-space: nowrap;
-		max-width: 100%;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}

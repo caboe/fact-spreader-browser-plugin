@@ -200,16 +200,17 @@ test('region picking grabs the common parent on drag, the element itself on clic
 		const tabId = await h.getTabId(worker, provider.baseUrl)
 		const popup = await h.openPopup(context, extensionId, tabId)
 
-		// Single image pick button in the main bar is replaced by region picking.
+		// Neither image pick nor region pick buttons are in the popup bar; region pick runs via context menu.
 		await expect(popup.locator('[data-testid="popup-imagepick-btn"]')).toHaveCount(0)
-		await popup.click('[data-testid="popup-regionpick-btn"]')
+		await expect(popup.locator('[data-testid="popup-regionpick-btn"]')).toHaveCount(0)
+		await h.send(popup, { type: 'startRegionPick', tabId })
 
 		// Escape cancels without touching the draft.
 		await page.keyboard.press('Escape')
 		expect(await draftOf(worker, tabId)).toBeNull()
 
 		// Drag from #claim to #pic -> common parent <body> captures text + image.
-		await popup.click('[data-testid="popup-regionpick-btn"]')
+		await h.send(popup, { type: 'startRegionPick', tabId })
 		const claimBox = (await page.locator('#claim').boundingBox())!
 		const picBox = (await page.locator('#pic').boundingBox())!
 		await page.mouse.move(claimBox.x + 3, claimBox.y + claimBox.height / 2)
@@ -230,7 +231,7 @@ test('region picking grabs the common parent on drag, the element itself on clic
 		)
 
 		// Single click on the image itself captures just that image (replaces image picking).
-		await popup.click('[data-testid="popup-regionpick-btn"]')
+		await h.send(popup, { type: 'startRegionPick', tabId })
 		await page.click('#pic')
 		await expect
 			.poll(async () => {
@@ -420,7 +421,7 @@ test('a new run during an active run needs confirmation, restart keeps the parti
 			.toBe('STREAMING')
 		const firstRunId = (await draftOf(worker, tabId))?.result?.runId
 
-		// While the run is active here, Check/Reset/Select Area are replaced by Cancel and inputs are disabled.
+		// While the run is active here, Check/Reset are hidden, Cancel sits in the status row, and inputs are disabled.
 		await expect(popup.locator('[data-testid="popup-cancel-btn"]')).toBeVisible()
 		await expect(popup.locator('[data-testid="popup-check-btn"]')).toHaveCount(0)
 		await expect(popup.locator('[data-testid="popup-reset-btn"]')).toHaveCount(0)

@@ -1,12 +1,20 @@
 /**
- * Generates Chrome Web Store screenshots (1280x800 PNG) from the real v6 extension UI.
+ * Generates Chrome Web Store screenshots (1280x800 RGB PNG) from the real v6 extension UI.
  *
  * Usage (from work/):
  *   node scripts/capture-store-screenshots.mjs
  *
- * Requires `npm run build` beforehand (uses dist-chrome). All provider network
+ * Optional env:
+ *   STORE_OUT_DIR=/absolute/path   Output directory (default: images/store)
+ *
+ * Requires a fresh build beforehand (uses dist-chrome). All provider network
  * traffic and the demo article are served locally or mocked via Playwright
  * routes; no real API keys or external calls are used.
+ *
+ * Note: Only features reachable from the current UI are shown. Context menus are
+ * "🎯 Select content" and "📌 Select context" (region pick on the page). Video
+ * fact-checking and lightRAG toggles have no reachable UI trigger in v6.0.0 and
+ * are therefore intentionally not advertised.
  */
 import { chromium } from 'playwright'
 import fs from 'node:fs'
@@ -16,7 +24,9 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const EXT_PATH = path.join(ROOT, 'dist-chrome')
-const OUT_DIR = path.join(ROOT, 'images', 'store')
+const OUT_DIR = process.env.STORE_OUT_DIR
+	? path.resolve(process.env.STORE_OUT_DIR)
+	: path.join(ROOT, 'images', 'store')
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-store-shots-'))
 fs.mkdirSync(OUT_DIR, { recursive: true })
 
@@ -54,13 +64,14 @@ const icon128 =
 // ---------------------------------------------------------------------------
 // Local HTTP server for real-time SSE streaming (route.fulfill cannot stream)
 // ---------------------------------------------------------------------------
-let chatScript = null // (bodyJson) => { chunks: string[], delayMs: number }
+let chatScript = null // (bodyJson) => { chunks: string[], delayMs: number, anthropic?: boolean }
 const httpServer = (await import('node:http')).createServer((req, res) => {
 	let raw = ''
 	req.on('data', (c) => (raw += c))
 	req.on('end', () => {
 		res.setHeader('access-control-allow-origin', '*')
 		res.setHeader('access-control-allow-headers', '*')
+		res.setHeader('access-control-allow-methods', '*')
 		if (req.method === 'OPTIONS') {
 			res.writeHead(204).end()
 			return
@@ -152,13 +163,11 @@ function defaultOpenAiSpec() {
 // Demo content & provider routes
 // ---------------------------------------------------------------------------
 const CLAIM =
-	"CO2 can't be driving climate change — the Medieval Warm Period was warmer than today, and Earth survived just fine."
+	"CO₂ can't be driving climate change — the Medieval Warm Period was warmer than today, and Earth survived just fine."
 
 const RESULT_TEXT =
-	"Short answer: no. Medieval warmth was real, but mostly regional — and cooler than today's global average.\n\n" +
-	'Global reconstructions (PAGES 2k, IPCC AR6) show medieval global temperatures about 0.3 °C below the late 20th century. ' +
-	"Europe's medieval vineyards make a nice story, not a global thermometer.\n\n" +
-	'Clever anecdote. Planetary physics disagrees.'
+	'Mostly false. Medieval warmth was real, but mostly regional — cooler than today’s global average.\n\n' +
+	'PAGES 2k / IPCC AR6 reconstructions put medieval global temperatures ~0.3 °C below the late 20th century.'
 
 function articleHtml({ withChart = false, chartDataUrl = '' } = {}) {
 	return `<!doctype html><html><head><meta charset="utf-8"><title>The Medieval Warm Period, explained</title>
@@ -168,15 +177,25 @@ function articleHtml({ withChart = false, chartDataUrl = '' } = {}) {
 	  h1 { font-size: 30px; line-height: 1.18; margin: 10px 0 12px; }
 	  .byline { font: 13px Arial, sans-serif; color: #6a7785; margin-bottom: 20px; }
 	  p { font-size: 16px; line-height: 1.6; margin: 0 0 14px; }
-	  img { display: block; width: 100%; max-width: 540px; height: auto; margin: 14px 0; border-radius: 6px; }
+	  #region-box { padding: 6px 8px; }
+	  #ref-box { margin-top: 20px; padding: 10px 12px; border-left: 3px solid #173f8a; background: #f3f7ff; font: 14px/1.5 Arial, sans-serif; max-width: 680px; }
+	  #ref-box p { font: 14px/1.5 Arial, sans-serif; margin: 4px 0 0; }
+	  #ref-box img { width: 240px; height: auto; margin-top: 8px; }
+	  img.chart { display: block; width: 480px; height: auto; margin: 14px 0; border-radius: 6px; }
 	</style></head>
 	<body>
 	  <div class="kicker">Climate Desk · Analysis</div>
 	  <h1>Revisiting the Medieval Warm Period — what proxy data actually shows</h1>
 	  <div class="byline">By Lena Hoffmann · Updated June 2026</div>
-	  <p>Commentators often point to medieval vineyards in northern England as evidence that today's warming is purely natural.</p>
-	  <p id="claim">${CLAIM}</p>
-	  ${withChart ? `<img id="pic" src="${chartDataUrl}" width="640" height="360" alt="Global temperature reconstruction chart">` : ''}
+	  <div id="region-box">
+	    <p id="claim">${CLAIM}</p>
+	    ${withChart ? `<img id="pic" class="chart" src="${chartDataUrl}" width="640" height="360" alt="Global temperature reconstruction chart">` : ''}
+	  </div>
+	  <p>Regional proxy records vary widely, so historians and climate scientists distinguish local conditions from global mean temperatures.</p>
+	  <div id="ref-box">
+	    <p id="ref-title"><strong>IPCC AR6 · Summary for Policymakers (SPM.A)</strong></p>
+	    <p id="ref-body">Global surface temperature in 2001–2020 was 0.99 °C higher than 1850–1900.</p>
+	  </div>
 	</body></html>`
 }
 
@@ -188,6 +207,7 @@ async function mockContext(context) {
 		if (url.pathname.endsWith('/models')) {
 			return route.fulfill({
 				status: 200,
+				headers: { 'access-control-allow-origin': '*' },
 				contentType: 'application/json',
 				body: JSON.stringify({
 					data: [{ id: 'gpt-5' }, { id: 'gpt-5-mini' }, { id: 'gpt-4.1' }, { id: 'o4-mini' }],
@@ -205,6 +225,7 @@ async function mockContext(context) {
 		if (url.pathname.endsWith('/models')) {
 			return route.fulfill({
 				status: 200,
+				headers: { 'access-control-allow-origin': '*' },
 				contentType: 'application/json',
 				body: JSON.stringify({
 					data: [{ id: 'claude-sonnet-4-5-20250929' }, { id: 'claude-opus-4-5' }],
@@ -219,11 +240,15 @@ async function mockContext(context) {
 	})
 	await context.route('http://localhost:11434/**', async (route) => {
 		const url = new URL(route.request().url())
-		if (url.pathname === '/api/tags') {
+		if (url.pathname === '/api/tags' || url.pathname === '/v1/models') {
 			return route.fulfill({
 				status: 200,
+				headers: { 'access-control-allow-origin': '*' },
 				contentType: 'application/json',
-				body: JSON.stringify({ models: [{ name: 'mistral-small' }, { name: 'llama3.2' }] }),
+				body: JSON.stringify({
+					models: [{ name: 'mistral-small' }, { name: 'llama3.2' }],
+					data: [{ id: 'mistral-small' }],
+				}),
 			})
 		}
 		return route.fulfill({
@@ -238,11 +263,14 @@ async function mockContext(context) {
 			return route.fulfill({ status: 200, contentType: 'image/png', body: chartPngBuf })
 		}
 		const withChart = url.pathname.includes('mixed')
-		return route.fulfill({
-			status: 200,
-			contentType: 'text/html; charset=utf-8',
-			body: articleHtml({ withChart, chartDataUrl: 'https://daily-atlas.example/chart.png' }),
-		})
+		let html = articleHtml({ withChart, chartDataUrl: 'https://daily-atlas.example/chart.png' })
+		if (url.searchParams.get('compact') === '1') {
+			html = html.replace(
+				'</style>',
+				'body { padding: 16px 20px !important; max-width: 700px; } h1 { font-size: 23px !important; margin: 5px 0 6px !important; } .byline { font-size: 12px !important; margin-bottom: 10px !important; } p { font-size: 14.5px !important; margin: 0 0 8px !important; } img.chart { width: 340px !important; margin: 8px 0 !important; } #ref-box { margin-top: 12px !important; max-width: 640px !important; } #ref-box p { font-size: 13px !important; } </style>',
+			)
+		}
+		return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html })
 	})
 }
 
@@ -267,7 +295,6 @@ async function launchExt() {
 	let worker = context.serviceWorkers().find((w) => w.url().includes('background.js'))
 	if (!worker) worker = await context.waitForEvent('serviceworker', { timeout: 30000 })
 	const extensionId = new URL(worker.url()).host
-	// Close auto-opened intro tab; set hasSeenIntroduction.
 	for (const p of context.pages()) {
 		if (p.url().includes('options.html')) await p.close()
 	}
@@ -306,10 +333,10 @@ async function saveEndpoint(page, ep) {
 function makeEp(over) {
 	return {
 		id: 'e1',
-		title: 'Gemini 2.5 Flash',
+		title: 'GPT-4o',
 		url: localBase + '/v1/chat/completions',
 		apiKey: 'demo-key',
-		model: 'gemini-2.5-flash',
+		model: 'gpt-4o',
 		models: null,
 		modelMode: 'manual',
 		canProcessImages: true,
@@ -346,6 +373,7 @@ async function snapEl(locator, name) {
 	const box = await el.boundingBox()
 	const file = path.join(TMP_DIR, name + '.png')
 	await el.screenshot({ path: file })
+	console.log('  captured', name, Math.round(box.width) + 'x' + Math.round(box.height))
 	return { file, cssW: box.width, cssH: box.height }
 }
 
@@ -379,8 +407,8 @@ body {
 .brand img { height: 36px; width: 36px; }
 .brand .dots { display: inline-flex; gap: 5px; margin-left: 6px; }
 .brand .dots i { width: 8px; height: 8px; border-radius: 50%; display: block; }
-h1 { font-family: 'Noto Serif Display', Georgia, serif; font-weight: 700; font-size: 46px; line-height: 1.12; letter-spacing: -0.01em; color: #10233f; margin-top: 20px; }
-.sub { font-size: 20.5px; line-height: 1.45; color: #42566f; margin-top: 14px; }
+h1 { font-family: 'Noto Serif Display', Georgia, serif; font-weight: 700; font-size: 44px; line-height: 1.13; letter-spacing: -0.01em; color: #10233f; margin-top: 16px; }
+.sub { font-size: 19.5px; line-height: 1.45; color: #42566f; margin-top: 12px; }
 .popup-frame {
   background: #f7f9fc; border: 1px solid #d6e0ee; border-radius: 12px; overflow: hidden;
   box-shadow: 0 26px 60px rgba(16, 35, 63, 0.18), 0 4px 14px rgba(16, 35, 63, 0.08);
@@ -402,11 +430,11 @@ h1 { font-family: 'Noto Serif Display', Georgia, serif; font-weight: 700; font-s
 .lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
 .urlbar { flex: 1; background: #fff; border-radius: 16px; height: 28px; display: flex; align-items: center; padding: 0 12px; gap: 7px; color: #35465c; }
 .cmenu {
-  position: absolute; width: 272px; background: #fff; border-radius: 8px; padding: 5px 0;
+  position: absolute; width: 268px; background: #fff; border-radius: 8px; padding: 5px 0;
   box-shadow: 0 10px 30px rgba(0,0,0,0.22), 0 0 0 1px rgba(0,0,0,0.1);
   font-family: -apple-system, 'Segoe UI', Arial, sans-serif; font-size: 13.5px; color: #202124; z-index: 5;
 }
-.cmenu .item { padding: 7px 16px; display: flex; align-items: center; gap: 10px; line-height: 1.2; }
+.cmenu .item { padding: 7px 16px; display: flex; align-items: center; gap: 9px; line-height: 1.2; }
 .cmenu .item.active { background: #e8f0fe; color: #174ea6; font-weight: 600; }
 .cmenu .sep { height: 1px; background: #e6e8ec; margin: 4px 0; }
 .cmenu .dim { color: #9aa0a6; }
@@ -422,6 +450,17 @@ function browserBar(url) {
 	</div>`
 }
 
+function contextMenuHtml({ active = 'content', left = false } = {}) {
+	return `<div class="cmenu" style="${left ? 'left:' : 'right:'}22px;bottom:14px">
+		<div class="item">Copy</div>
+		<div class="sep"></div>
+		<div class="item ${active === 'content' ? 'active' : ''}">🎯 Select content</div>
+		<div class="item ${active === 'context' ? 'active' : ''}">📌 Select context</div>
+		<div class="sep"></div>
+		<div class="item dim">Inspect</div>
+	</div>`
+}
+
 async function renderSlide(context, html, outName) {
 	const plain = await context
 		.browser()
@@ -434,14 +473,20 @@ async function renderSlide(context, html, outName) {
 		)
 		await page.evaluate(() => document.fonts.ready)
 		await page.waitForTimeout(150)
+		const outPath = path.join(OUT_DIR, outName)
 		await page.screenshot({
-			path: path.join(OUT_DIR, outName),
+			path: outPath,
 			clip: { x: 0, y: 0, width: W, height: H },
 		})
+		console.log('Wrote', outPath)
 	} finally {
 		await plain.close()
 	}
-	console.log('Wrote', path.join(OUT_DIR, outName))
+}
+
+async function closeExt(context, userDataDir) {
+	await context.close()
+	fs.rmSync(userDataDir, { recursive: true, force: true })
 }
 
 // ---------------------------------------------------------------------------
@@ -490,6 +535,8 @@ async function makeChartPng() {
 // ---------------------------------------------------------------------------
 // Shots
 // ---------------------------------------------------------------------------
+
+// 1. Highlight text -> popup with context, role dropdown and finished result.
 async function shot1() {
 	chatScript = () => ({ chunks: sseLinesOpenAi(splitChunks(RESULT_TEXT, 24)), delayMs: 8 })
 	const { context, worker, extensionId, userDataDir } = await launchExt()
@@ -506,118 +553,149 @@ async function shot1() {
 		const tabId = await getTabId(worker, 'https://daily-atlas.example')
 		const popup = await openPopup(context, extensionId, tabId)
 		await saveEndpoint(popup, makeEp({}))
-		await saveWordCount(popup, 50)
+		await saveWordCount(popup, 60)
 		await popup.waitForSelector('[data-testid="popup-page-text"]')
-		// Open optional context with concise background info.
 		await popup.click('[data-testid="popup-context-details"] summary')
 		await popup.fill(
 			'[data-testid="popup-context"]',
 			'Opinion column, 2026: compare regional proxy records with global mean temperature.',
 		)
-		await popup.waitForTimeout(400)
+		await popup.selectOption('[data-testid="popup-role-select"]', 'scientist')
+		await popup.click('[data-testid="popup-context-details"] summary')
+		await popup.selectOption('[data-testid="popup-role-select"]', 'scientist')
+		await popup.waitForTimeout(350)
 		await startRunAndWait(popup, tabId, ['FINISHED'])
 		await popup.waitForSelector('[data-testid="result-copy-btn"]')
-		await popup.waitForTimeout(300)
+		await popup.waitForTimeout(250)
 		const shot = await snapEl(popup.locator('.fs-popup'), 's1-popup')
-		const p = fit(shot, 430, 744)
-		const x = 816 + (416 - p.w) / 2
+		const p = fit(shot, 456, 756)
+		const x = 806 + (430 - p.w) / 2
 		const y = (H - p.h) / 2
 		const left = `
-			<div style="position:absolute;left:52px;top:38px;width:734px">
+			<div style="position:absolute;left:48px;top:32px;width:724px">
 				${brandHtml}
-				<h1>Fact-check any claim<br>in seconds</h1>
-				<p class="sub" style="width:700px">Highlight text on any website, add optional context and get a clear analysis from the AI model you choose.</p>
+				<h1>Fact-check any claim<br>right where you read it</h1>
+				<p class="sub" style="width:700px">Highlight text on any page, optionally add background context and get an analysis from the AI model you choose.</p>
 			</div>
-			<div class="browser" style="position:absolute;left:52px;top:318px;width:734px;height:424px">
+			<div class="browser" style="position:absolute;left:48px;top:308px;width:724px;height:446px">
 				${browserBar('https://daily-atlas.example/opinion/medieval-warm-period')}
-				<div style="padding:20px 28px;position:relative">
-					<div style="font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#173f8a">Climate Desk · Opinion</div>
-					<div style="font-family:'Noto Serif Display',serif;font-size:25px;font-weight:700;line-height:1.2;margin-top:6px;color:#182333">"Medieval vineyards prove CO₂ isn't the culprit"</div>
-					<div style="font-size:12.5px;color:#7a8696;margin:6px 0 12px">Guest column · June 2026</div>
-					<p style="font-family:Georgia,serif;font-size:15.5px;line-height:1.55;color:#263241;margin-bottom:10px">A viral op-ed is making the rounds again this week, reviving a familiar argument about past climate shifts:</p>
-					<p style="font-family:Georgia,serif;font-size:16px;line-height:1.55;color:#10233f;background:#cde0ff;padding:4px 6px;margin:0;border-radius:3px;display:inline">CO₂ can't be driving climate change — the Medieval Warm Period was warmer than today, and Earth survived just fine.</p>
+				<div style="padding:18px 26px;position:relative">
+					<div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#173f8a">Climate Desk · Opinion</div>
+					<div style="font-family:'Noto Serif Display',serif;font-size:24px;font-weight:700;line-height:1.2;margin-top:5px;color:#182333">"Medieval vineyards prove CO₂ isn't the culprit"</div>
+					<div style="font-size:12px;color:#7a8696;margin:5px 0 10px">Guest column · June 2026</div>
+					<p style="font-family:Georgia,serif;font-size:14.5px;line-height:1.5;color:#263241;margin-bottom:8px">A viral op-ed is making the rounds again this week, reviving a familiar argument:</p>
+					<p style="font-family:Georgia,serif;font-size:15px;line-height:1.5;color:#10233f;background:#cde0ff;padding:4px 6px;margin:0;border-radius:3px;display:inline">CO₂ can't be driving climate change — the Medieval Warm Period was warmer than today, and Earth survived just fine.</p>
+					<div style="margin-top:14px;display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#334b6b;background:#eef3fc;border:1px solid #d6e2f5;padding:6px 11px;border-radius:8px">
+						<img src="${icon128}" style="width:18px;height:18px"> Or right-click anywhere on the page for region selection
+					</div>
 				</div>
-				<div class="cmenu" style="right:22px;bottom:20px">
-					<div class="item">Copy</div>
-					<div class="sep"></div>
-					<div class="item active">🔍 Fact Check marked text</div>
-					<div class="item">📌 Add as Context</div>
-					<div class="sep"></div>
-					<div class="item dim">Inspect</div>
-				</div>
+				${contextMenuHtml({ active: 'content' })}
 			</div>`
 		const html = `${left}<div class="popup-frame" style="position:absolute;left:${x}px;top:${y}px;width:${p.w}px;height:${p.h}px"><img src="${p.url}" style="width:${p.w}px;height:${p.h}px"></div>`
-		await renderSlide(context, html, '1-fact-check-text-1280x800.png')
+		await renderSlide(context, html, '1-highlight-and-check-1280x800.png')
 	} finally {
-		await context.close()
-		fs.rmSync(userDataDir, { recursive: true, force: true })
+		await closeExt(context, userDataDir)
 	}
 }
 
+// 2. Real on-page region pick (text + image) plus context pick via Select context.
 async function shot2() {
 	const { context, worker, extensionId, userDataDir } = await launchExt()
 	try {
 		const article = await context.newPage()
-		await article.goto('https://daily-atlas.example/mixed/climate-analysis')
-		await article.evaluate(() => {
-			const r = document.createRange()
-			r.setStartBefore(document.getElementById('claim'))
-			r.setEndAfter(document.getElementById('pic'))
-			const s = window.getSelection()
-			s.removeAllRanges()
-			s.addRange(r)
-		})
+		await article.setViewportSize({ width: 1280, height: 1000 })
+		await article.goto('https://daily-atlas.example/mixed/climate-analysis?compact=1')
+		await article.bringToFront()
 		const tabId = await getTabId(worker, 'https://daily-atlas.example')
 		const popup = await openPopup(context, extensionId, tabId)
-		await saveEndpoint(
-			popup,
-			makeEp({ title: 'GPT-4o Vision', model: 'gpt-4o', url: localBase + '/v1/chat/completions' }),
-		)
-		await saveWordCount(popup, 60)
-		await popup.waitForSelector('[data-testid="popup-media-preview"] img')
+		await saveEndpoint(popup, makeEp({ title: 'GPT-4o Vision', model: 'gpt-4o' }))
+		await article.bringToFront()
+
+		// Real region pick from #claim to #pic -> common parent #region-box (text + image).
+		const claimBox = await article.locator('#claim').boundingBox()
+		const picBox = await article.locator('#pic').boundingBox()
+		await send(popup, { type: 'startRegionPick', tabId, role: 'input' })
+		await article.waitForTimeout(200)
+		await article.mouse.move(claimBox.x + 40, claimBox.y + 12)
+		await article.mouse.down()
+		await article.mouse.move(picBox.x + picBox.width * 0.6, picBox.y + picBox.height * 0.5, {
+			steps: 8,
+		})
+		await article.waitForTimeout(150)
+
+		// Capture the REAL page with the extension's region-pick outline.
+		const liveShot = path.join(TMP_DIR, 's2-region-pick-live.png')
+		await article.screenshot({
+			path: liveShot,
+			clip: { x: 10, y: 12, width: 730, height: 330 },
+		})
+		await article.mouse.up()
+
+		// Wait for the picked text + image to arrive in the popup draft.
+		await popup.bringToFront()
+		await popup.waitForSelector('[data-testid="popup-media-preview"] img', { timeout: 15000 })
+		await popup.waitForTimeout(400)
+
+		// Second real region pick targeting context ("📌 Select context").
+		const refTitle = await article.locator('#ref-title').boundingBox()
+		const refBody = await article.locator('#ref-body').boundingBox()
+		await send(popup, { type: 'startRegionPick', tabId, role: 'context' })
+		await article.bringToFront()
+		await article.waitForTimeout(150)
+		await article.mouse.move(refTitle.x + 12, refTitle.y + 8)
+		await article.mouse.down()
+		await article.mouse.move(refBody.x + refBody.width * 0.8, refBody.y + refBody.height * 0.5, {
+			steps: 6,
+		})
+		await article.mouse.up()
+		await popup.bringToFront()
+		for (let i = 0; i < 50; i++) {
+			const snap = await send(popup, { type: 'getSnapshot', tabId })
+			if ((snap?.draft?.context?.mediaIds ?? []).length > 0) break
+			await popup.waitForTimeout(100)
+		}
 		await popup.waitForTimeout(350)
+		await popup.evaluate(() => {
+			const d = document.querySelector('[data-testid="popup-context-details"]')
+			if (d && !d.open) d.open = true
+		})
+		await popup.waitForTimeout(200)
 		const shot = await snapEl(popup.locator('.fs-popup'), 's2-popup')
-		const p = fit(shot, 430, 744)
-		const x = 820 + (412 - p.w) / 2
-		const y = (H - p.h) / 2
+
+		const p = fit(shot, 456, 756)
+		const px = 812 + (424 - p.w) / 2
+		const py = (H - p.h) / 2
+		const liveImgUrl = pngDataUrl(liveShot)
 		const left = `
-			<div style="position:absolute;left:52px;top:36px;width:738px">
+			<div style="position:absolute;left:46px;top:28px;width:744px">
 				${brandHtml}
-				<h1 style="font-size:44px">Text &amp; images — checked<br>together in one request</h1>
-				<p class="sub" style="width:720px;font-size:19.5px">Select text and pictures on a page together, or click “Pick image on page” to grab images directly.</p>
+				<h1 style="font-size:42px">Text, images &amp; context —<br>picked straight from the page</h1>
 			</div>
-			<div class="browser" style="position:absolute;left:52px;top:304px;width:738px;height:278px">
+			<div class="browser" style="position:absolute;left:46px;top:204px;width:744px;height:384px">
 				${browserBar('https://daily-atlas.example/mixed/climate-analysis')}
-				<div style="display:flex;gap:20px;padding:16px 22px;align-items:flex-start">
-					<div style="flex:1">
-						<div style="font-family:'Noto Serif Display',serif;font-size:20px;font-weight:700;line-height:1.2;margin-bottom:8px">What 1,000 years of temperature data shows</div>
-						<p style="font-family:Georgia,serif;font-size:14px;line-height:1.45;background:#cde0ff;padding:3px 5px;border-radius:3px;color:#10233f">Global temperature reconstructions contradict the claim that medieval warmth exceeded today's global average…</p>
-					</div>
-					<img src="${pngDataUrl(path.join(TMP_DIR, 'chart.png'))}" style="width:290px;height:163px;object-fit:cover;border-radius:6px;outline:3px solid #2f6fed;outline-offset:2px" alt="">
-				</div>
-				<div class="cmenu" style="right:30px;bottom:12px;width:262px">
-					<div class="item active">🖼️ Fact Check this image</div>
-					<div class="sep"></div>
-					<div class="item dim">Open image in new tab</div>
+				<div style="position:relative;width:744px;height:341px;overflow:hidden">
+					<img src="${liveImgUrl}" style="width:730px;height:330px;display:block;margin-left:7px" alt="">
+					${contextMenuHtml({ active: 'content' })}
 				</div>
 			</div>
-			<div style="position:absolute;left:52px;top:600px;width:738px;height:150px;border-radius:12px;padding:20px 24px;background:linear-gradient(120deg,#10284f,#173f8a);color:#fff;box-shadow:0 18px 40px rgba(23,63,138,0.25)">
-				<div style="display:flex;align-items:center;gap:14px">
-					<div style="width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;font-size:20px;padding-left:3px">▶</div>
-					<div>
-						<div style="display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700">Video fact-checking <span style="font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;background:#3b82f6;padding:3px 8px;border-radius:999px">Gemini native</span></div>
-						<div style="font-size:15.5px;color:#dbe7ff;margin-top:5px">Check YouTube links or direct video files up to 15 MB via the context menu.</div>
-					</div>
+			<div style="position:absolute;left:46px;top:606px;width:744px;display:flex;gap:14px">
+				<div style="flex:1;background:#fff;border:1px solid #d6e0ee;border-radius:12px;padding:14px 16px;box-shadow:0 10px 26px rgba(16,35,63,0.07)">
+					<div style="font-size:16px;font-weight:700;color:#10233f">🎯 Select content</div>
+					<div style="font-size:13.5px;line-height:1.4;color:#42566f;margin-top:5px">Click &amp; drag across a paragraph, table or image — checked as your statement.</div>
+				</div>
+				<div style="flex:1;background:#fff;border:1px solid #d6e0ee;border-radius:12px;padding:14px 16px;box-shadow:0 10px 26px rgba(16,35,63,0.07)">
+					<div style="font-size:16px;font-weight:700;color:#10233f">📌 Select context</div>
+					<div style="font-size:13.5px;line-height:1.4;color:#42566f;margin-top:5px">Grab reference text and images from elsewhere on the page as extra context.</div>
 				</div>
 			</div>`
-		const html = `${left}<div class="popup-frame" style="position:absolute;left:${x}px;top:${y}px;width:${p.w}px;height:${p.h}px"><img src="${p.url}" style="width:${p.w}px;height:${p.h}px"></div>`
-		await renderSlide(context, html, '2-text-image-video-1280x800.png')
+		const html = `${left}<div class="popup-frame" style="position:absolute;left:${px}px;top:${py}px;width:${p.w}px;height:${p.h}px"><img src="${p.url}" style="width:${p.w}px;height:${p.h}px"></div>`
+		await renderSlide(context, html, '2-region-pick-images-context-1280x800.png')
 	} finally {
-		await context.close()
-		fs.rmSync(userDataDir, { recursive: true, force: true })
+		await closeExt(context, userDataDir)
 	}
 }
 
+// 3. Cloud or local endpoints with template picker, model directory and live test.
 async function shot3() {
 	chatScript = () => ({ chunks: sseLinesOpenAi(['OK']), delayMs: 0 })
 	const { context, extensionId, userDataDir } = await launchExt()
@@ -628,13 +706,11 @@ async function shot3() {
 		await options.waitForSelector('[data-testid="endpoint-add"]')
 		await send(options, { type: 'saveSettings', key: 'ui', value: { hasSeenIntroduction: true } })
 
-		// Constrain options column so captured cards render at readable native scale; hide sticky nav.
 		await options.addStyleTag({
 			content:
 				'main.fs-page-inner { max-width: 650px !important; padding: 16px !important; } .fs-options-header { display: none !important; }',
 		})
 
-		// Seed three realistic endpoints and open the "New endpoint" form via UI.
 		const epAnthropic = makeEp({
 			id: 'e-anthropic',
 			title: 'Claude (Anthropic)',
@@ -646,7 +722,7 @@ async function shot3() {
 		const epOllama = makeEp({
 			id: 'e-ollama',
 			title: 'Ollama (Local)',
-			url: 'http://localhost:11434/api/chat',
+			url: 'http://localhost:11434/v1/chat/completions',
 			model: 'mistral-small',
 			rolePlacement: 'inline',
 			apiKey: '',
@@ -673,7 +749,6 @@ async function shot3() {
 		await options.selectOption('[data-testid="endpoint-template"]', 'openAi')
 		await options.waitForSelector('[data-testid="model-picker"]', { timeout: 10000 })
 		await options.fill('[data-testid="endpoint-api-key"]', 'sk-demo-1234567890abcdef')
-		// Toggle images on and run real endpoint test for green confirmation.
 		await options.check('[data-testid="endpoint-images"]')
 		await options.click('[data-testid="endpoint-test"]')
 		await options.waitForFunction(
@@ -685,48 +760,47 @@ async function shot3() {
 		)
 		const formShot = await snapEl(options.locator('[data-testid="endpoint-form"]'), 's3-form')
 
-		// Capture two real endpoint cards at narrow width (hide the open form temporarily).
 		await options.addStyleTag({
 			content: '[data-testid="endpoint-form"] { display: none !important; }',
 		})
 		await options.waitForTimeout(100)
 		const cards = options.locator('[data-testid="endpoint-card"]')
-		const card1 = await snapEl(cards.nth(1), 's3-card-claude') // Claude selected
-		const card2 = await snapEl(cards.nth(2), 's3-card-ollama') // Ollama local
+		const card1 = await snapEl(cards.nth(1), 's3-card-claude')
+		const card2 = await snapEl(cards.nth(2), 's3-card-ollama')
 
-		const f = fit(formShot, 600, 744)
+		const f = fit(formShot, 596, 752)
 		const c1 = fit(card1, 552, 200)
 		const c2 = fit(card2, 552, 200)
 		const leftX = 40 + (600 - f.w) / 2
 		const leftY = (H - f.h) / 2
 		const rightX = 676
 		const right = `
-			<div style="position:absolute;left:${rightX}px;top:40px;width:552px">
+			<div style="position:absolute;left:${rightX}px;top:36px;width:560px">
 				${brandHtml}
 				<h1 style="font-size:40px;margin-top:14px">Cloud or local AI —<br>your choice</h1>
-				<p class="sub" style="font-size:17.5px;margin-top:10px">Bring your own API key or connect to local servers like Ollama &amp; LM Studio.</p>
-				<div style="margin-top:14px;background:rgba(255,255,255,0.8);border:1px solid #d6e0ee;border-radius:10px;padding:11px 14px">
-					<div style="font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5a6d86">Cloud &amp; routers</div>
-					<div style="font-size:14.5px;font-weight:600;color:#173f8a;line-height:1.45;margin-top:2px">ChatGPT · Claude · Gemini · DeepSeek · Mistral · Kimi · Qwen · MiniMax · OpenRouter</div>
-					<div style="font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5a6d86;margin-top:8px">Local &amp; private</div>
-					<div style="font-size:14.5px;font-weight:600;color:#087443;line-height:1.45;margin-top:2px">Ollama · LM Studio · llama.cpp · vLLM · Splash · Jan + more</div>
+				<p class="sub" style="font-size:17.5px;margin-top:10px">Bring your own API key or run local models. Model directory loading, live latency test and built-in CORS setup helpers.</p>
+				<div style="margin-top:14px;background:rgba(255,255,255,0.88);border:1px solid #d6e0ee;border-radius:10px;padding:11px 14px">
+					<div style="font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5a6d86">Cloud &amp; native APIs</div>
+					<div style="font-size:14.5px;font-weight:600;color:#173f8a;line-height:1.45;margin-top:2px">ChatGPT · Claude · Gemini · OpenRouter · DeepSeek · Mistral · Kimi · Qwen · MiniMax</div>
+					<div style="font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5a6d86;margin-top:8px">13 local templates</div>
+					<div style="font-size:14.5px;font-weight:600;color:#087443;line-height:1.45;margin-top:2px">Ollama · LM Studio · llama.cpp · vLLM · SGLang · Splash · Jan · GPT4All + more</div>
 				</div>
 			</div>
-			<div class="card-frame" style="position:absolute;left:${rightX}px;top:${Math.min(500, H - 16 - c1.h - 14 - c2.h)}px;width:${c1.w}px;height:${c1.h}px"><img src="${c1.url}" style="width:${c1.w}px;height:${c1.h}px"></div>
-			<div class="card-frame" style="position:absolute;left:${rightX}px;top:${Math.min(500, H - 16 - c1.h - 14 - c2.h) + c1.h + 14}px;width:${c2.w}px;height:${c2.h}px"><img src="${c2.url}" style="width:${c2.w}px;height:${c2.h}px"></div>`
+			<div class="card-frame" style="position:absolute;left:${rightX}px;top:${Math.min(504, H - 16 - c1.h - 14 - c2.h)}px;width:${c1.w}px;height:${c1.h}px"><img src="${c1.url}" style="width:${c1.w}px;height:${c1.h}px"></div>
+			<div class="card-frame" style="position:absolute;left:${rightX}px;top:${Math.min(504, H - 16 - c1.h - 14 - c2.h) + c1.h + 14}px;width:${c2.w}px;height:${c2.h}px"><img src="${c2.url}" style="width:${c2.w}px;height:${c2.h}px"></div>`
 		const html = `<div class="card-frame" style="position:absolute;left:${leftX}px;top:${leftY}px;width:${f.w}px;height:${f.h}px"><img src="${f.url}" style="width:${f.w}px;height:${f.h}px"></div>${right}`
-		await renderSlide(context, html, '3-models-endpoints-1280x800.png')
+		await renderSlide(context, html, '3-cloud-or-local-endpoints-1280x800.png')
 	} finally {
-		await context.close()
-		fs.rmSync(userDataDir, { recursive: true, force: true })
+		await closeExt(context, userDataDir)
 	}
 }
 
+// 4. Roles, extended thinking and answer-length control.
 async function shot4() {
 	const reasoning =
-		'Check timeline: Medieval Warm Period ~950–1250 CE. Regional proxies in North Atlantic vs global stacks (PAGES 2k). Compare against modern global instrumental record.'
+		'Timeline: Medieval Warm Period ~950–1250 CE. Regional North Atlantic proxies vs. PAGES 2k global stacks. Compare with modern global mean.'
 	const result =
-		'Kant would ask us to test the maxim universally: if one warm century disproved greenhouse physics, every regional cold snap would disprove warming too. Global evidence still points to rising anthropogenic CO₂.'
+		'Kant would test the maxim universally: if one warm century disproved greenhouse physics, every cold snap would disprove warming too. Global evidence still points to rising anthropogenic CO₂.'
 	chatScript = (body) => {
 		if (
 			body &&
@@ -735,7 +809,7 @@ async function shot4() {
 		) {
 			return { chunks: sseLinesAnthropic('OK'), delayMs: 0 }
 		}
-		return { chunks: sseLinesAnthropic(result, reasoning), delayMs: 5 }
+		return { chunks: sseLinesAnthropic(result, reasoning), delayMs: 5, anthropic: true }
 	}
 	const { context, worker, extensionId, userDataDir } = await launchExt()
 	try {
@@ -773,12 +847,14 @@ async function shot4() {
 		await options.reload()
 		await options.waitForSelector('[data-testid="sampling-form"]')
 		await options.addStyleTag({
-			content: 'main.fs-page-inner { max-width: 650px !important; padding: 16px !important; }',
+			content: 'main.fs-page-inner { max-width: 660px !important; padding: 16px !important; }',
 		})
 		await options.waitForTimeout(200)
-		const formShot = await snapEl(options.locator('[data-testid="sampling-form"]'), 's4-sampling')
+		const samplingShot = await snapEl(
+			options.locator('[data-testid="sampling-form"]'),
+			's4-sampling',
+		)
 
-		// Popup with Anthropic endpoint, extended thinking on, custom role active.
 		const article = await context.newPage()
 		await article.goto('https://daily-atlas.example/opinion/kant')
 		const tabId = await getTabId(worker, 'https://daily-atlas.example')
@@ -813,32 +889,31 @@ async function shot4() {
 		await popup.waitForTimeout(200)
 		const popShot = await snapEl(popup.locator('.fs-popup'), 's4-popup')
 
-		const f = fit(formShot, 566, 460)
-		const p = fit(popShot, 420, 744)
+		const f = fit(samplingShot, 566, 470)
+		const p = fit(popShot, 436, 756)
 		const left = `
-			<div style="position:absolute;left:44px;top:34px;width:576px">
+			<div style="position:absolute;left:44px;top:32px;width:616px">
 				${brandHtml}
-				<h1 style="font-size:42px">Control tone, reasoning<br>&amp; answer length</h1>
-				<p class="sub" style="font-size:18.5px">Built-in and custom roles, editable master prompt, extended thinking and fine-tuned sampling.</p>
-				<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">
+				<h1 style="font-size:42px;margin-top:14px">Roles, reasoning &amp;<br>answer length — your call</h1>
+				<p class="sub" style="font-size:18.5px;margin-top:12px">Built-in and custom personas, editable master prompt, extended thinking and fine-tuned sampling parameters.</p>
+				<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px">
 					<span style="background:#e5edff;color:#173f8a;font-size:13px;font-weight:700;padding:5px 11px;border-radius:999px">satirist</span>
 					<span style="background:#e5edff;color:#173f8a;font-size:13px;font-weight:700;padding:5px 11px;border-radius:999px">scientist</span>
 					<span style="background:#e5f6ee;color:#087443;font-size:13px;font-weight:700;padding:5px 11px;border-radius:999px">Immanuel Kant (custom)</span>
 				</div>
 			</div>
-			<div class="card-frame" style="position:absolute;left:44px;top:308px;width:${f.w}px;height:${f.h}px"><img src="${f.url}" style="width:${f.w}px;height:${f.h}px"></div>`
-		const px = 838 + (396 - p.w) / 2
+			<div class="card-frame" style="position:absolute;left:44px;top:296px;width:${f.w}px;height:${f.h}px"><img src="${f.url}" style="width:${f.w}px;height:${f.h}px"></div>`
+		const px = 826 + (412 - p.w) / 2
 		const py = (H - p.h) / 2
 		const html = `${left}<div class="popup-frame" style="position:absolute;left:${px}px;top:${py}px;width:${p.w}px;height:${p.h}px"><img src="${p.url}" style="width:${p.w}px;height:${p.h}px"></div>`
 		await renderSlide(context, html, '4-roles-thinking-length-1280x800.png')
 	} finally {
-		await context.close()
-		fs.rmSync(userDataDir, { recursive: true, force: true })
+		await closeExt(context, userDataDir)
 	}
 }
 
+// 5. Privacy, background streaming, toolbar badge and 5 interface languages.
 async function shot5() {
-	// Long slow stream so we can capture the real running state.
 	const longParts = [
 		'Verdict: False. ',
 		'Global mean sea level has ',
@@ -851,7 +926,6 @@ async function shot5() {
 
 	const { context, worker, extensionId, userDataDir } = await launchExt()
 	try {
-		// Privacy panel from options page.
 		const options = await context.newPage()
 		await options.setViewportSize({ width: 1200, height: 1100 })
 		await options.goto(`chrome-extension://${extensionId}/options.html`)
@@ -862,6 +936,7 @@ async function shot5() {
 		})
 		await options.waitForTimeout(150)
 		const privacyShot = await snapEl(options.locator('section#privacy'), 's5-privacy')
+		const langShot = await snapEl(options.locator('section#language'), 's5-language')
 
 		const article = await context.newPage()
 		await article.goto('https://daily-atlas.example/opinion/sea-level')
@@ -874,7 +949,6 @@ async function shot5() {
 			'Sea levels cannot be rising because my local harbour looks the same as in 1995.',
 		)
 		await popup.waitForTimeout(350)
-		// Start run and capture mid-stream.
 		await popup.click('[data-testid="popup-check-btn"]')
 		await popup.waitForSelector('[data-testid="popup-result"]')
 		for (let i = 0; i < 60; i++) {
@@ -887,49 +961,38 @@ async function shot5() {
 		await popup.waitForTimeout(120)
 		const popShot = await snapEl(popup.locator('.fs-popup'), 's5-popup')
 
-		const pv = fit(privacyShot, 606, 250)
-		const p = fit(popShot, 430, 700)
-		const flowY = 48 + pv.h + 342
+		const pv = fit(privacyShot, 604, 999)
+		const lv = fit(langShot, 604, 999)
+		const p = fit(popShot, 436, 752)
+		const pvY = 246
+		const badgeY = pvY + pv.h + 14
+		const lvY = badgeY + 106 + 14
 		const left = `
-			<div style="position:absolute;left:44px;top:30px;width:630px">
+			<div style="position:absolute;left:44px;top:26px;width:636px">
 				${brandHtml}
-				<h1 style="font-size:40px;margin-top:16px">Private by design.<br>Keeps running in the background.</h1>
-				<p class="sub" style="font-size:18px;width:615px;margin-top:10px">Your settings stay in your browser. Close the popup — your check keeps streaming until it's done.</p>
+				<h1 style="font-size:39px;margin-top:12px">Private by design.<br>Runs in the background.</h1>
+				<p class="sub" style="font-size:17px;width:625px;margin-top:8px">Close the popup — your check keeps streaming. Cancel anytime and keep the partial answer.</p>
 			</div>
-			<div class="card-frame" style="position:absolute;left:44px;top:300px;width:${pv.w}px;height:${pv.h}px"><img src="${pv.url}" style="width:${pv.w}px;height:${pv.h}px"></div>
-			<div style="position:absolute;left:44px;top:${300 + pv.h + 20}px;width:606px;background:rgba(255,255,255,0.9);border:1px solid #d6e0ee;border-radius:12px;padding:14px 18px;box-shadow:0 10px 26px rgba(16,35,63,0.07)">
-				<div style="font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5a6d86;margin-bottom:10px">Toolbar badge keeps you informed</div>
-				<div style="display:flex;align-items:center;gap:14px">
-					<div style="display:flex;flex-direction:column;align-items:center">
-						<div style="position:relative"><img src="${icon128}" style="width:40px;height:40px;border-radius:9px"><span style="position:absolute;bottom:-4px;right:-10px;background:#173f8a;color:#fff;font-size:12px;font-weight:700;padding:1px 6px;border-radius:5px">…</span></div>
-					</div>
-					<div style="font-size:19px;color:#8aa0bf">→</div>
-					<div style="flex:1;font-size:14.5px;line-height:1.35;color:#2a3d55"><b>Running:</b> badge “…” shows progress even with popup closed.</div>
-					<div style="font-size:19px;color:#8aa0bf">→</div>
-					<div style="flex:1;font-size:14.5px;line-height:1.35;color:#2a3d55"><b>Done:</b> open the tab popup to read or cancel anytime.</div>
+			<div class="card-frame" style="position:absolute;left:44px;top:${pvY}px;width:${pv.w}px;height:${pv.h}px"><img src="${pv.url}" style="width:${pv.w}px;height:${pv.h}px"></div>
+			<div style="position:absolute;left:44px;top:${badgeY}px;width:${pv.w}px;background:rgba(255,255,255,0.92);border:1px solid #d6e0ee;border-radius:12px;padding:10px 16px;box-shadow:0 10px 26px rgba(16,35,63,0.07)">
+				<div style="font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5a6d86;margin-bottom:6px">Toolbar badge &amp; per-tab results</div>
+				<div style="display:flex;align-items:center;gap:12px">
+					<div style="position:relative;flex-shrink:0"><img src="${icon128}" style="width:34px;height:34px;border-radius:8px;display:block"><span style="position:absolute;bottom:-5px;right:-12px;background:#173f8a;color:#fff;font-size:11px;font-weight:700;padding:0 5px;border-radius:4px;line-height:15px">…</span></div>
+					<div style="font-size:13.5px;line-height:1.38;color:#2a3d55">Badge <b>“…”</b> shows an active run or unread result — separate drafts and results per browser tab.</div>
 				</div>
-				<div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:14px">
-					<span style="font-size:12.5px;font-weight:600;background:#eef3fc;color:#334b6b;padding:4px 10px;border-radius:999px">🇬🇧 English</span>
-					<span style="font-size:12.5px;font-weight:600;background:#eef3fc;color:#334b6b;padding:4px 10px;border-radius:999px">🇩🇪 Deutsch</span>
-					<span style="font-size:12.5px;font-weight:600;background:#eef3fc;color:#334b6b;padding:4px 10px;border-radius:999px">🇪🇸 Español</span>
-					<span style="font-size:12.5px;font-weight:600;background:#eef3fc;color:#334b6b;padding:4px 10px;border-radius:999px">🇫🇷 Français</span>
-					<span style="font-size:12.5px;font-weight:600;background:#eef3fc;color:#334b6b;padding:4px 10px;border-radius:999px">🇵🇹 Português</span>
-				</div>
-			</div>`
-		void flowY
-		const px = 808 + (420 - p.w) / 2
+			</div>
+			<div class="card-frame" style="position:absolute;left:44px;top:${lvY}px;width:${lv.w}px;height:${lv.h}px"><img src="${lv.url}" style="width:${lv.w}px;height:${lv.h}px"></div>`
+		const px = 812 + (424 - p.w) / 2
 		const py = (H - p.h) / 2
 		const html = `${left}<div class="popup-frame" style="position:absolute;left:${px}px;top:${py}px;width:${p.w}px;height:${p.h}px"><img src="${p.url}" style="width:${p.w}px;height:${p.h}px"></div>`
-		await renderSlide(context, html, '5-privacy-background-1280x800.png')
+		await renderSlide(context, html, '5-privacy-background-languages-1280x800.png')
 	} finally {
-		await context.close()
-		fs.rmSync(userDataDir, { recursive: true, force: true })
+		await closeExt(context, userDataDir)
 	}
 }
 
 try {
 	chartPngBuf = await makeChartPng()
-	// Run shots sequentially (each uses its own isolated extension profile).
 	await shot1()
 	await shot2()
 	await shot3()
@@ -937,4 +1000,5 @@ try {
 	await shot5()
 } finally {
 	httpServer.close()
+	fs.rmSync(TMP_DIR, { recursive: true, force: true })
 }

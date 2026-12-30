@@ -2,98 +2,93 @@
 
 Canonical, ready-to-paste listing texts for **version 6.0.0** and pointers to the matching store screenshots.
 
-> **Important formatting note:** The Chrome Web Store detailed-description field renders **plain text only** — Markdown is shown literally. The previous text (and the old live listing) contained raw `#`, `###` and `**` markers that appeared verbatim on the store page. The text below therefore uses plain section headings, emoji and simple `-` bullets (no Markdown syntax inside the copy blocks).
+> **Complete upload kit:** A self-contained folder with the packaged Chrome ZIP, all 5 screenshots, EN/optional DE texts, release notes, permission justifications and a privacy-policy draft is in [`../chrome-web-store-update/`](../chrome-web-store-update/README.md). Follow its German step-by-step guide when uploading.
+
+> **Formatting:** The detailed-description field renders **plain text only** — the text below uses plain section headings, emoji and `-` bullets (no `#` or `**`).
 
 ## Field limits & upload locations
 
-| Dashboard field       | Limit                        | File to copy from                                                                                                                                                                        |
-| --------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Short description     | 132 characters               | `store-short-description-en.txt` (126 chars) — also consider updating `description` in `public/manifest.json` and `public/manifest.firefox.json` on the next build so new packages match |
-| Detailed description  | 16,000 characters            | `store-description-en.txt` (4227 chars) — English listing tab (current store listing language is English)                                                                                |
-| Screenshots (up to 5) | 1280×800 or 640×400 PNG/JPEG | `images/store/1-…png` through `5-…png` — all 1280×800 RGB PNG, upload in numbered order (details in `images/store/README.md`)                                                            |
+| Dashboard field       | Limit                        | File to copy from                                                                                                                    |
+| --------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Short description     | 132 characters               | `store-short-description-en.txt` (126 chars). Manifest `description` is a separate string and currently still holds the 5.0 wording. |
+| Detailed description  | 16,000 characters            | `store-description-en.txt` (5416 chars) — English listing tab                                                                        |
+| Screenshots (up to 5) | 1280×800 PNG (RGB, no alpha) | `images/store/*.png` — upload in numbered order 1–5 (see `images/store/README.md`)                                                   |
+| Extension icon        | 128×128 PNG                  | Pulled automatically from `public/favicon-128.png` inside the package                                                                |
+
+## Name note
+
+Manifest `name` is currently `"Fact Spreader Browser Plugin"`, whereas the live store title is `"Fact Spreader"`. Changing packages can set the store title to the manifest name — check before submitting (see the upload kit README).
 
 ## Short description (copy into "Short description")
 
 ```text
-Fact-check text, images & videos on any page with your AI — ChatGPT, Claude, Gemini, DeepSeek, Ollama and more. Privacy-first.
+Fact-check text, images & page regions with your AI — ChatGPT, Claude, Gemini, DeepSeek, Ollama & local models. Privacy-first.
 ```
 
 ## Detailed description (copy into "Detailed description")
 
 ```text
-Fact-check any claim on the web with the AI models you choose — in the cloud or on your own machine.
+Fact-check claims, quotes and images on the web with the AI models you choose — in the cloud or on your own machine.
 
-Fact Spreader sends selected text, images or videos from a web page to your configured AI endpoints and streams back an analysis. Highlight a claim, right-click "Fact Check marked text" (or open the toolbar popup), optionally add background context, and get a clear answer in seconds.
+Fact Spreader connects any webpage directly to your own AI endpoints. Highlight a claim, pick a region on the page or type your own statement, add optional background context, and get a streamed analysis in seconds.
 
-Important: Fact Spreader itself does not fact-check and does not operate its own AI servers. The analysis comes from the AI model and endpoint you configure. AI answers can contain errors — always verify against reputable sources. Cloud providers require your own API key and may charge for usage.
+IMPORTANT TO KNOW
+Fact Spreader does not fact-check by itself and does not run its own AI servers. It sends the content and context you select to the AI endpoints you configure. AI answers can contain errors — always verify against reputable primary sources. Cloud providers require your own API key and may charge for usage.
 
-✨ INSTANT TEXT CHECKS
-- Highlight text on a page and use the right-click menu, or type and paste your own statement in the popup.
-- Optional context field per check: add time period, location or extra facts for more precise results.
-- Clean plain-text answers without raw Markdown clutter, with one-click Copy to clipboard.
-- By default, answers are written in the language of your input.
+✨ PICK TEXT & IMAGES YOUR WAY
+- Highlight text (and images) on a page and open the toolbar popup, or use "Take selection from page".
+- Right-click and choose "🎯 Select content": click and drag across a paragraph, table or figure to capture a whole region with mixed text and images (up to 4 images per pick). Press Esc to cancel.
+- Right-click and choose "📌 Select context": pick reference passages from elsewhere on the page and attach their text and images as background context.
+- Switch between "Selection" and "Own text" in the popup to type or paste a statement yourself.
+- Already working on a check? New selections offer clear choices (Replace, Append for context, or Keep) instead of silently overwriting your input.
+- Context images can be combined with extra notes in the collapsible Optional Context section. Images are scaled to a maximum edge of 1600 px for models that support image input ("Can process images" per endpoint).
 
-🖼️ TEXT & IMAGES — TOGETHER OR SEPARATELY
-- Select text and images on a page together and check them in a single request, or switch to your own text.
-- Right-click any image and choose "Fact Check this image", or click "Pick image on page" to select images directly.
-- Images are automatically scaled to a maximum edge of 1600 px. Works with models that support image input.
-
-🎬 VIDEO FACT-CHECKING (VIA GEMINI NATIVE API)
-- Right-click a video to fact-check it with a native Google Gemini endpoint.
-- Supports YouTube URLs and direct video files up to 15 MB.
-- Uses the dedicated Gemini native endpoint template ("Gemini nativ (Video)") in Settings, which enables video processing.
-
-🔄 CLOUD OR LOCAL MODELS
-- Cloud & OpenAI-compatible APIs: ChatGPT, OpenRouter, Gemini, DeepSeek, Mistral, Kimi, MiniMax, Qwen and other compatible endpoints.
-- Native APIs: Anthropic Messages API (Claude) and Google Gemini API (including video).
-- Local & private: Ollama, LM Studio, Splash, Strata, llama.cpp, vLLM, SGLang, oMLX, LocalAI, Jan, GPT4All, KoboldCpp and Unsloth Desktop — 13 local templates included.
-- Built-in templates grouped by local/cloud, model directory loading (pick from models returned by your provider), and a one-click "Test endpoint" check with latency display.
-- Built-in CORS / Origin setup hints with copyable commands for local servers such as Ollama, Splash and Unsloth.
+🔄 CLOUD OR LOCAL AI — YOUR CHOICE
+- Cloud & OpenAI-compatible APIs: ChatGPT, OpenRouter, Google Gemini, DeepSeek, Mistral, Kimi, MiniMax, Qwen and any other OpenAI-compatible endpoint.
+- Native APIs: Anthropic Messages API (Claude) and Google Gemini API.
+- Local & private: 13 built-in templates — Ollama, LM Studio, llama.cpp, vLLM, SGLang, Splash, Strata, oMLX, LocalAI, Jan, GPT4All, KoboldCpp and Unsloth Desktop.
+- Endpoint templates with one-click setup, model directory loading (pick from the models your provider actually lists), and a "Test endpoint" button with latency display.
+- Built-in CORS / origin setup hints with copyable commands for local servers such as Ollama, Splash and Unsloth (e.g. OLLAMA_ORIGINS).
+- Per-endpoint options: image input toggle, role placement (system message or inline), custom model directory URL and max tokens.
+- Clear confirmation warning before sending API keys and page content over unencrypted http:// to non-local addresses.
 
 🎭 ROLES, THINKING & PRECISION CONTROL
-- Built-in roles: "satirist" (sharp, ironic "Acerbic Rationalist" persona) and "scientist" (objective research analyst) — both customizable and resettable to default.
-- Create custom roles and edit the master prompt template (placeholders {roleStyle} and {wordCount}).
-- Optional "Thinking (extended reasoning)" toggle with a collapsible reasoning view for models that support reasoning.
+- Built-in roles: "satirist" (sharp, ironic "Acerbic Rationalist" persona) and "scientist" (objective research analyst) — both editable and resettable to default.
+- Create custom roles and edit the master prompt template ({roleStyle} and {wordCount} placeholders).
+- Pick the role directly in the popup, or set a default role in Settings.
 - Answer-length slider right in the popup (10–200 words), plus default word count (3–500) in Settings.
-- Optional sampling parameters: temperature, top-p, frequency penalty and presence penalty.
+- Optional "Thinking (extended reasoning)" toggle with a collapsible "Thinking details" view for models that support reasoning.
+- Optional sampling parameters: temperature, top-p, frequency penalty and presence penalty (automatically adjusted to provider limits).
+- Clean plain-text answers without raw Markdown clutter, with one-click Copy to clipboard. Answers follow the language of your input by default.
 
 ⚡ STREAMS LIVE — EVEN WITH THE POPUP CLOSED
 - Responses stream in real time. Checks run in a background coordinator and continue even if you close the popup.
 - Separate drafts and results per browser tab, plus a toolbar badge ("…") for active runs and unread results.
-- Cancel a running check at any time and keep the partial answer.
-- Helpful dialogs when a new page selection arrives or another check is already running.
-- Five interface languages (English, Deutsch, Español, Français, Português), selected automatically from your browser UI language.
+- Cancel a running check at any time and keep the partial answer; truncated answers due to token limits are marked with a warning.
+- Helpful dialogs when another check is running in a different tab, with one-click jump to that tab or cancel.
+- Five interface languages — English, Deutsch, Español, Français, Português — chosen automatically from your browser UI language or selectable in Settings. Menus, popup and status messages follow this setting.
 
 🔒 PRIVACY FIRST
-- Settings and API keys are stored locally in your browser (unencrypted in local extension storage).
-- No telemetry, no analytics, and no logging of your content or API keys by this extension.
+- Settings and API keys stay locally in your browser. Extension storage is restricted to trusted extension contexts and is not readable by website scripts.
+- No telemetry, no analytics, and no tracking or logging of your content or API keys by this extension.
 - Your selected content and context are sent only to the AI endpoints you configure — never to servers operated by the extension author.
-- When using a cloud provider, that provider receives your selected data and processes it under its own privacy policy. Use a local model for maximum data control.
+- Cloud providers receive your selected data under their own privacy policies. Use a local model such as Ollama or LM Studio for maximum data control.
 
-Source code & documentation: https://github.com/caboe/fact-spreader-browser-plugin
+🚀 QUICK START
+1. Install Fact Spreader and follow the welcome tab (or click Settings in the popup).
+2. Add an endpoint: pick a template (e.g. ChatGPT, Anthropic, Gemini or Ollama), enter your API key (none needed for local servers), load models and click "Test endpoint".
+3. On any article, highlight a claim or right-click → "🎯 Select content", choose a role and click Check.
+
+Works on regular web pages (http/https and local file pages if file access is enabled). Browser-internal pages such as chrome:// and the Chrome Web Store itself cannot be read by extensions.
+
+Source code, documentation & support: https://github.com/caboe/fact-spreader-browser-plugin
 ```
 
-## Screenshots upload order
-
-1. `images/store/1-fact-check-text-1280x800.png` — Text selection from context menu + popup with optional context and finished AI verdict
-2. `images/store/2-text-image-video-1280x800.png` — Combined text & image check, image context menu, video fact-checking via Gemini native
-3. `images/store/3-models-endpoints-1280x800.png` — Endpoint templates, model directory picker, live endpoint test, cloud & local endpoints
-4. `images/store/4-roles-thinking-length-1280x800.png` — Built-in/custom roles, sampling, extended thinking & reasoning view, answer-length slider
-5. `images/store/5-privacy-background-1280x800.png` — Privacy panel, background streaming with popup closed, toolbar badge, 5 UI languages
-
-Regenerate screenshots after UI changes with:
+## Regenerate screenshots after UI changes
 
 ```bash
-npm run build
-npm run store:screenshots
+bun run build
+bun run store:screenshots   # node scripts/capture-store-screenshots.mjs
 ```
 
-## What changed vs. the live listing (checked 2026-12-28)
-
-The live store item still serves version **5.0.0** (updated 11 Aug 2026); the repository build is **6.0.0**. Its description matched the old `WEB_STORE.md` and its 5 screenshots were raw, zoomed crops of the previous dark popup (one 1280×800, four 640×400).
-
-- **Removed: "Compare responses from different LLMs side by side"** — v6 runs and stores one active check/result per tab and shows conflict dialogs (cancel-and-restart or view running check); there is no side-by-side comparison view. Replaced with verified background-streaming, per-tab result and badge behavior.
-- **Removed detailed lightRAG usage promises** — the old text claimed per-check RAG on/off toggling and choosing retrieval modes per check. In v6 there is no RAG toggle in the popup, and the settings UI (`RagList.svelte`, `SamplingForm.svelte`) manages `ragEndpoints.list` only — it does not set `defaults.useRag` or `defaults.ragEndpointIds`, which `coordinator.ts` uses to decide whether to query RAG. Re-add a lightRAG section once that UI wiring is fixed.
-- **Updated roles wording** — built-in role IDs shown in the UI are `satirist` (Acerbic Rationalist persona) and `scientist`; both are now editable/overridable with restore-to-default, plus custom roles and an editable master prompt template.
-- **Plain text instead of raw Markdown** — removed `#`/`**` markup and restored footer link.
-- **Added v6 features:** video fact-checking (YouTube URL / file up to 15 MB via native Gemini API), combined text+image page selection, "Pick image on page" (1600 px scaling), optional context in popup, extended-thinking toggle with collapsible reasoning details, background coordinator (survives popup close, per-tab drafts/results, `…` badge, cancel with partial answer), model directory picker & endpoint test button, CORS/origin helper for local servers (13 local templates, Anthropic native + OpenAI-compatible cloud templates), plain-text default output, 5 UI languages and accurate privacy disclosures.
+The script drives the real `dist-chrome` UI with Playwright (all AI endpoints and demo pages are local or mocked). It sets `STORE_OUT_DIR` optionally to write elsewhere.

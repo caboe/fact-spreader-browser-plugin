@@ -1,0 +1,90 @@
+[
+	{
+		"id": "01-install",
+		"scene": 1,
+		"audioStart": 0.3,
+		"tailPad": 0.7,
+		"minSceneDur": 5.8,
+		"text": "Setup takes about a minute, and you don't need an account with us."
+	},
+	{
+		"id": "02-welcome-privacy",
+		"scene": 2,
+		"audioStart": 0.25,
+		"tailPad": 0.8,
+		"minSceneDur": 9.6,
+		"text": "Fact Spreader works with an AI endpoint you choose. Your key stays in your browser, and requests go only to that provider."
+	},
+	{
+		"id": "03-template",
+		"scene": 3,
+		"audioStart": 0.25,
+		"tailPad": 0.9,
+		"minSceneDur": 11.0,
+		"text": "Click New endpoint and choose a template, like ChatGPT, OpenRouter, or Ollama. The URL and settings fill in automatically."
+	},
+	{
+		"id": "04-api-key",
+		"scene": 4,
+		"audioStart": 0.2,
+		"tailPad": 1.0,
+		"minSceneDur": 6.8,
+		"text": "Paste your API key. It's stored locally and only sent to your provider."
+	},
+	{
+		"id": "05-models",
+		"scene": 5,
+		"audioStart": 0.2,
+		"tailPad": 0.9,
+		"minSceneDur": 8.2,
+		"text": "Models load automatically from your provider. Pick a fast model for everyday checks."
+	},
+	{
+		"id": "06-test-save",
+		"scene": 6,
+		"audioStart": 0.2,
+		"tailPad": 1.2,
+		"minSceneDur": 9.6,
+		"text": "Click Test endpoint. Once it responds, hit Save. Your first endpoint is active right away."
+	},
+	{
+		"id": "07-local-models",
+		"scene": 7,
+		"audioStart": 0.2,
+		"tailPad": 0.8,
+		"minSceneDur": 9.6,
+		"text": "Prefer local models? Pick Ollama or LM Studio, and the form shows the exact local access settings you need."
+	},
+	{
+		"id": "08-language",
+		"scene": 8,
+		"audioStart": 0.2,
+		"tailPad": 0.6,
+		"minSceneDur": 6.2,
+		"text": "The interface comes in five languages and follows your browser by default."
+	},
+	{
+		"id": "09-role-answer",
+		"scene": 9,
+		"audioStart": 0.2,
+		"tailPad": 0.8,
+		"minSceneDur": 8.6,
+		"text": "You can also choose a default role and set the answer length to fit your workflow."
+	},
+	{
+		"id": "10-first-check",
+		"scene": 10,
+		"audioStart": 0.2,
+		"tailPad": 0.8,
+		"minSceneDur": 11.5,
+		"text": "From then on, checking a claim is one right-click away."
+	},
+	{
+		"id": "11-cta",
+		"scene": 11,
+		"audioStart": 0.4,
+		"tailPad": 1.8,
+		"minSceneDur": 8.0,
+		"text": "Install Fact Spreader for Chrome or Firefox. Links are in the description."
+	}
+]

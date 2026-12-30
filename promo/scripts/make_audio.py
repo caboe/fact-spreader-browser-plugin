@@ -8,6 +8,7 @@ Never prints secret values.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import math
@@ -62,7 +63,7 @@ def read_wav_mono(path: Path) -> np.ndarray:
     return arr
 
 
-def generate_tts(text: str, voice_id: str, model_id: str, api_key: str, out_mp3: Path) -> dict:
+def generate_tts(text: str, voice_id: str, model_id: str, api_key: str, out_mp3: Path, speed: float = 1.0) -> dict:
     url = (
         f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps"
         "?output_format=mp3_44100_128"
@@ -74,7 +75,7 @@ def generate_tts(text: str, voice_id: str, model_id: str, api_key: str, out_mp3:
             "stability": 0.55,
             "similarity_boost": 0.75,
             "style": 0.12,
-            "speed": 1.0,
+            "speed": speed,
         },
     }
     req = urllib.request.Request(
@@ -156,6 +157,25 @@ def build_cues(words: list[tuple[str, float, float]]) -> list[tuple[float, float
             flush()
     flush()
 
+    # Merge tiny trailing groups (e.g. single orphan words) into the previous cue
+    merged: list[list] = []
+    for c in cues:
+        word_count = len(c[2].replace('\n', ' ').split())
+        char_count = len(c[2].replace('\n', ' '))
+        if merged and (word_count <= 2 or char_count < 15):
+            prev_words = merged[-1][2].replace('\n', ' ')
+            joined = prev_words + " " + c[2].replace('\n', ' ')
+            mid = len(joined) // 2
+            spaces = [i for i, ch in enumerate(joined) if ch == ' ']
+            if len(joined) > 56 and spaces:
+                best = min(spaces, key=lambda i: abs(i - mid))
+                joined = joined[:best] + '\n' + joined[best + 1:]
+            merged[-1][2] = joined
+            merged[-1][1] = c[1]
+        else:
+            merged.append(c)
+    cues = merged
+
     # Prevent overlaps and enforce a minimum display duration
     fixed: list[list] = []
     for i, (s, e, t) in enumerate(cues):
@@ -168,7 +188,7 @@ def build_cues(words: list[tuple[str, float, float]]) -> list[tuple[float, float
     return [(s, e, t) for s, e, t in fixed]
 
 
-def synth_music(duration: float) -> np.ndarray:
+def synth_music(duration: float, seed: int = 7) -> np.ndarray:
     """Gentle marimba + warm pad ambient track, stereo 48kHz."""
     n = int((duration + 0.5) * SR)
     out_l = np.zeros(n, dtype=np.float64)
@@ -213,7 +233,7 @@ def synth_music(duration: float) -> np.ndarray:
     # Sparse pentatonic marimba plucks with ping-pong echo
     scale = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50]  # C5 D5 E5 G5 A5 C6
     pattern = [0, 2, 4, 3, 1, 4, 2, 5, 4, 2, 1, 3]  # scale indices per half-bar step
-    rng = np.random.default_rng(7)
+    rng = np.random.default_rng(seed)
     step = beat / 2.0  # eighth note = 0.3125s
     note_times: list[tuple[float, int, float]] = []
     idx = 0
@@ -275,6 +295,15 @@ def smooth_envelope(x: np.ndarray, window_samples: int) -> np.ndarray:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--segments", type=Path, default=ROOT / "voiceover.json")
+    parser.add_argument("--vo-dir", type=Path, default=BUILD / "vo")
+    parser.add_argument("--timeline", type=Path, default=BUILD / "timeline.json")
+    parser.add_argument("--audio-out", type=Path, default=BUILD / "final-audio.wav")
+    parser.add_argument("--music-seed", type=int, default=7)
+    parser.add_argument("--speed", type=float, default=1.0)
+    args = parser.parse_args()
+
     env = load_env(ROOT / ".env")
     api_key = env.get("ELEVENLABS_API_KEY", "")
     voice_id = env.get("ELEVENLABS_VOICE_ID", "")
@@ -283,8 +312,9 @@ def main() -> None:
         raise SystemExit("Missing ELEVENLABS_API_KEY or ELEVENLABS_VOICE_ID in promo/.env")
 
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-    VO_DIR.mkdir(parents=True, exist_ok=True)
-    segments = json.loads((ROOT / "voiceover.json").read_text(encoding="utf-8"))
+    vo_dir = args.vo_dir
+    vo_dir.mkdir(parents=True, exist_ok=True)
+    segments = json.loads(args.segments.read_text(encoding="utf-8"))
 
     timeline_scenes = []
     all_cues: list[dict] = []
@@ -292,18 +322,18 @@ def main() -> None:
     clips: list[tuple[float, Path]] = []
 
     for seg in segments:
-        cache_path = VO_DIR / f"{seg['id']}.json"
-        mp3_path = VO_DIR / f"{seg['id']}.mp3"
-        wav_path = VO_DIR / f"{seg['id']}.wav"
+        cache_path = vo_dir / f"{seg['id']}.json"
+        mp3_path = vo_dir / f"{seg['id']}.mp3"
+        wav_path = vo_dir / f"{seg['id']}.wav"
 
-        signature = hashlib.sha256(f"{seg['text']}|{voice_id}|{model_id}".encode()).hexdigest()
+        signature = hashlib.sha256(f"{seg['text']}|{voice_id}|{model_id}|{args.speed}".encode()).hexdigest()
         cached = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else None
         if cached and cached.get("signature") == signature and mp3_path.exists():
             print(f"[tts] {seg['id']}: cache hit")
             align = cached["alignment"]
         else:
             print(f"[tts] {seg['id']}: generating via ElevenLabs...")
-            tts_data = generate_tts(seg["text"], voice_id, model_id, api_key, mp3_path)
+            tts_data = generate_tts(seg["text"], voice_id, model_id, api_key, mp3_path, speed=args.speed)
             align = tts_data.get("alignment") or tts_data.get("normalized_alignment")
             if not align:
                 raise RuntimeError(f"No alignment returned for {seg['id']}")
@@ -361,7 +391,7 @@ def main() -> None:
         "scenes": timeline_scenes,
         "subtitles": all_cues,
     }
-    (BUILD / "timeline.json").write_text(json.dumps(timeline, indent=2), encoding="utf-8")
+    args.timeline.write_text(json.dumps(timeline, indent=2), encoding="utf-8")
 
     # Assemble voice track + background music with sidechain ducking
     n_total = int(round(total_duration * SR))
@@ -374,7 +404,7 @@ def main() -> None:
         i1 = min(n_total, i0 + len(audio))
         voice[i0:i1] += audio[: i1 - i0]
 
-    music = synth_music(total_duration)[:n_total]
+    music = synth_music(total_duration, args.music_seed)[:n_total]
     voice_st = np.stack([voice, voice], axis=1)
 
     # Sidechain envelope: reduce music to 38% while voice is active, smooth over 250 ms
@@ -393,7 +423,7 @@ def main() -> None:
     peak = float(np.max(np.abs(mix))) or 1.0
     if peak > 0.95:
         mix *= 0.95 / peak
-    write_wav(BUILD / "final-audio.wav", mix, SR)
+    write_wav(args.audio_out, mix, SR)
 
     print(f"Timeline: {total_duration:.2f}s, {timeline['totalFrames']} frames, {len(all_cues)} subtitle cues")
     for s in timeline_scenes:

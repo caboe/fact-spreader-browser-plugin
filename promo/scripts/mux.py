@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 from pathlib import Path
@@ -23,20 +24,27 @@ def fmt_srt_time(t: float) -> str:
 
 
 def main() -> None:
-    timeline = json.loads((BUILD / "timeline.json").read_text(encoding="utf-8"))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--frames-dir", type=Path, default=BUILD / "frames")
+    parser.add_argument("--timeline", type=Path, default=BUILD / "timeline.json")
+    parser.add_argument("--audio", type=Path, default=BUILD / "final-audio.wav")
+    parser.add_argument("--out-name", default="fact-spreader-video-1-en")
+    parser.add_argument("--meta-file", type=Path, default=None)
+    args = parser.parse_args()
+    timeline = json.loads(args.timeline.read_text(encoding="utf-8"))
     total_frames = timeline["totalFrames"]
     duration = total_frames / timeline["fps"]
 
     missing = [
         i
         for i in range(total_frames)
-        if not (BUILD / "frames" / f"frame_{i:05d}.jpg").exists()
+        if not (args.frames_dir / f"frame_{i:05d}.jpg").exists()
     ]
     if missing:
         raise SystemExit(f"Missing {len(missing)} frame files (first: {missing[:5]})")
 
     OUT.mkdir(parents=True, exist_ok=True)
-    mp4 = OUT / "fact-spreader-video-1-en.mp4"
+    mp4 = OUT / f"{args.out_name}.mp4"
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
     cmd = [
@@ -47,9 +55,9 @@ def main() -> None:
         "-start_number",
         "0",
         "-i",
-        str(BUILD / "frames" / "frame_%05d.jpg"),
+        str(args.frames_dir / "frame_%05d.jpg"),
         "-i",
-        str(BUILD / "final-audio.wav"),
+        str(args.audio),
         "-map",
         "0:v:0",
         "-map",
@@ -83,10 +91,10 @@ def main() -> None:
 
     srt_lines = []
     for i, cue in enumerate(timeline["subtitles"], start=1):
-        if cue["scene"] == 8:
+        if cue["scene"] in (8,) and args.out_name == "fact-spreader-video-1-en" or (args.out_name != "fact-spreader-video-1-en" and cue["scene"] == max(c["scene"] for c in timeline["subtitles"])):
             continue
         srt_lines.append(f"{i}\n{fmt_srt_time(cue['start'])} --> {fmt_srt_time(cue['end'])}\n{cue['text']}\n")
-    (OUT / "fact-spreader-video-1-en.srt").write_text("\n".join(srt_lines), encoding="utf-8")
+    (OUT / f"{args.out_name}.srt").write_text("\n".join(srt_lines), encoding="utf-8")
 
     meta = """Title:
 Fact Spreader – Check Dubious Social Media Claims in Seconds (Chrome & Firefox Extension)
@@ -101,7 +109,10 @@ Links:
 
 Fact Spreader works with your own LLM endpoint (OpenAI-compatible, Anthropic, Gemini, Ollama, LM Studio and more). Setup and configuration are shown in our second video.
 """
-    (OUT / "youtube-metadata.txt").write_text(meta, encoding="utf-8")
+    if args.meta_file:
+        (OUT / f"{args.meta_file.stem}-en.txt").write_text(args.meta_file.read_text(encoding="utf-8"), encoding="utf-8")
+    elif args.out_name == "fact-spreader-video-1-en":
+        (OUT / "youtube-metadata.txt").write_text(meta, encoding="utf-8")
     print(f"Done: {mp4} ({mp4.stat().st_size / 1e6:.1f} MB, {duration:.2f}s)")
 
 

@@ -43,3 +43,26 @@ node scripts/record.mjs
 - **Echte Extension-Funktionen:** Region-Pick wird über dieselbe Background-Nachricht ausgelöst wie ein Klick auf das echte Kontextmenü (`startRegionPick` mit `role: 'input'`); danach laufen echte DOM-Mausereignisse (`mousedown` → `mousemove` → `mouseup`) auf dem Claim-Text. Der Draft, das `popup.html?tabId=…`, der Check-Klick, das SSE-Streaming im Popup und der Copy-Button sind die echte Extension-Implementierung.
 - **Natives Kontextmenü & OS-Cursor:** Das native Chrome-Kontextmenü kann in einer Playwright-Aufnahme nicht zuverlässig als DOM eingefangen und geklickt werden; deshalb rendert die Bühne eine pixelgenaue HTML-Menü-Nachbildung und führt den Cursor samt Klick-Ripples synchron im Composite.
 - **Deterministisches Streaming:** Ein lokaler OpenAI-kompatibler SSE-Server gibt Textpakete nur auf expliziten Befehl des Treibers aus. Dadurch stimmen gesprochene Textblöcke und sichtbarer Stream-Aufbau unabhängig von der realen Rendergeschwindigkeit pro Frame überein.
+
+
+---
+
+## Video 2 (Installation & Konfiguration, EN)
+
+Zusätzliche Dateien: `voiceover-v2.json`, `konzept-video-2.md`, `scripts/stage2.html`, `scripts/record2.mjs`, `scripts/write_metadata_v2.py`.
+Die `make_audio.py` und `mux.py` sind über CLI-Flags parametrisiert (Default = Video 1).
+
+```bash
+# Audio/TTS/Timeline für Video 2 (eigener Cache build/vo2, ruhigeres Tutorial-Tempo 0.9)
+./.venv/bin/python scripts/make_audio.py --segments voiceover-v2.json --vo-dir build/vo2 --timeline build/timeline-v2.json --audio-out build/final-audio-v2.wav --music-seed 21 --speed 0.9
+
+# Optional Stills-Check
+node scripts/record2.mjs --stills
+
+# Vollrender und Mux
+node scripts/record2.mjs
+./.venv/bin/python scripts/mux.py --frames-dir build/frames-v2 --timeline build/timeline-v2.json --audio build/final-audio-v2.wav --out-name fact-spreader-video-2-en
+./.venv/bin/python scripts/write_metadata_v2.py
+```
+
+Ergebnisse in `output/`: `fact-spreader-video-2-en.mp4`, `fact-spreader-video-2-en.srt`, `youtube-metadata-v2-en.txt` (inkl. exakter Kapitel-Timestamps).

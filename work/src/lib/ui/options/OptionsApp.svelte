@@ -19,6 +19,7 @@
 	import { allRoles } from '../../prompt/getSystemRole'
 	import type { Endpoint, FsDefaults, FsRagEndpoints, FsRoles, Settings } from '../../model/types'
 	import { emptyEndpoint } from './templates'
+	import { toPlainValue } from '../../plain'
 
 	let snapshot = $state<{ settings: Settings } | null>(null)
 	let errorKey = $state('')
@@ -54,7 +55,9 @@
 
 	async function saveSettings(key: string, value: unknown): Promise<boolean> {
 		errorKey = ''
-		const response = await chrome.runtime.sendMessage({ type: 'saveSettings', key, value })
+		const response = await chrome.runtime.sendMessage(
+			toPlainValue({ type: 'saveSettings', key, value }),
+		)
 		if (!response?.ok) {
 			errorKey = response?.code ?? 'STORAGE_ERROR'
 			return false

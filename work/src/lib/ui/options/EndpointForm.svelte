@@ -16,6 +16,7 @@
 		unslothEnvVar,
 	} from './localAccess'
 	import type { Endpoint } from '../../model/types'
+	import { toPlainValue } from '../../plain'
 
 	let {
 		endpoint,
@@ -106,11 +107,13 @@
 		message = ''
 		loadingModels = true
 		try {
-			const response = await chrome.runtime.sendMessage({
-				type: 'listModels',
-				endpointDraft: { ...form, modelsUrl: modelsUrlText.trim() || undefined },
-				force,
-			})
+			const response = await chrome.runtime.sendMessage(
+				toPlainValue({
+					type: 'listModels',
+					endpointDraft: { ...form, modelsUrl: modelsUrlText.trim() || undefined },
+					force,
+				}),
+			)
 			if (seq !== fetchSeq) return
 			if (response?.ok) {
 				const list = response.models as string[]
@@ -151,10 +154,12 @@
 		errorKey = ''
 		message = ''
 		try {
-			const response = await chrome.runtime.sendMessage({
-				type: 'testEndpoint',
-				endpointDraft: { ...form, modelsUrl: modelsUrlText.trim() || undefined },
-			})
+			const response = await chrome.runtime.sendMessage(
+				toPlainValue({
+					type: 'testEndpoint',
+					endpointDraft: { ...form, modelsUrl: modelsUrlText.trim() || undefined },
+				}),
+			)
 			if (response?.ok) {
 				localTrouble = false
 				message = t('endpoint.testOk', {

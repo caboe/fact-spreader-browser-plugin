@@ -12,6 +12,7 @@
 	import type { ActiveInput, Draft, Snapshot } from '../../model/types'
 	import { allRoles } from '../../prompt/getSystemRole'
 	import { currentLocale, onLocaleChange, t } from '../i18n'
+	import { toPlainValue } from '../../plain'
 
 	let snapshot = $state<Snapshot | null>(null)
 	let tabId = $state<number | null>(null)
@@ -339,7 +340,7 @@
 		const response = await chrome.runtime.sendMessage({
 			type: 'saveSettings',
 			key: 'defaults',
-			value: { ...defaults, roleId },
+			value: toPlainValue({ ...defaults, roleId }),
 		})
 		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')
 		await refresh()
@@ -357,7 +358,7 @@
 		const response = await chrome.runtime.sendMessage({
 			type: 'saveSettings',
 			key: 'defaults',
-			value: { ...defaults, wordCount },
+			value: toPlainValue({ ...defaults, wordCount }),
 		})
 		wordCountDirty = false
 		if (!response?.ok) showError(response?.code ?? 'STORAGE_ERROR')

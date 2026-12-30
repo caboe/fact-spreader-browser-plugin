@@ -1,4 +1,5 @@
 import type { Settings } from '../model/types'
+import { toPlainValue } from '../plain'
 import type { LocalKey, SessionKey } from '../model/schema'
 import {
 	KEYS,
@@ -26,7 +27,7 @@ export interface SettingsUpdateResult {
 export function chromeLocalArea(): StorageAreaLike {
 	return {
 		get: (keys) => chrome.storage.local.get(keys as string | string[] | null),
-		set: (items) => chrome.storage.local.set(items),
+		set: (items) => chrome.storage.local.set(toPlainValue(items)),
 		remove: (keys) => chrome.storage.local.remove(keys),
 	}
 }
@@ -34,7 +35,7 @@ export function chromeLocalArea(): StorageAreaLike {
 export function chromeSessionArea(): StorageAreaLike {
 	return {
 		get: (keys) => chrome.storage.session.get(keys as string | string[] | null),
-		set: (items) => chrome.storage.session.set(items),
+		set: (items) => chrome.storage.session.set(toPlainValue(items)),
 		remove: (keys) => chrome.storage.session.remove(keys),
 	}
 }

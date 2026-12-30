@@ -19,6 +19,7 @@ import { deleteMedia, deleteMediaForTab, getMedia, putMedia } from './lib/storag
 import { KEYS, isUiLanguage, newId } from './lib/model/schema'
 import { fetchModelList, findEndpointDraft, testEndpoint } from './lib/run/providers/models'
 import { IMAGE_SOURCE_MAX_BYTES } from './lib/capture/video'
+import { imageDownloadFailureCode, isFirefoxUserAgent } from './lib/capture/imageFetch'
 import { initLocaleSync, resolveUiLocale, translate } from './lib/ui/i18n'
 import {
 	chromeContentBridge,
@@ -309,13 +310,29 @@ async function takeSavedPickRole(
 	}
 }
 
+async function imageUnavailableError(): Promise<ApiError> {
+	const firefox = isFirefoxUserAgent(navigator.userAgent)
+	let granted = true
+	if (firefox) {
+		try {
+			if (chrome.permissions?.contains) {
+				granted = await chrome.permissions.contains({ origins: ['<all_urls>'] })
+			}
+		} catch {
+			granted = true
+		}
+	}
+	return { ok: false, code: imageDownloadFailureCode(granted, firefox) }
+}
+
 async function setCaptureError(tabId: number, code: string | null): Promise<void> {
 	try {
+		const resolvedCode = code === 'IMAGE_UNAVAILABLE' ? (await imageUnavailableError()).code : code
 		const raw = await chrome.storage.session.get(CAPTURE_ERRORS_STORAGE_KEY)
 		const map = {
 			...((raw[CAPTURE_ERRORS_STORAGE_KEY] as Record<string, string> | undefined) ?? {}),
 		}
-		if (code) map[String(tabId)] = code
+		if (resolvedCode) map[String(tabId)] = resolvedCode
 		else delete map[String(tabId)]
 		await chrome.storage.session.set({ [CAPTURE_ERRORS_STORAGE_KEY]: map })
 	} catch {
@@ -527,7 +544,7 @@ async function fetchScaledDataUrl(
 			cache: 'no-store',
 			redirect: 'error',
 		})
-		if (!response.ok) return { ok: false, code: 'IMAGE_UNAVAILABLE' }
+		if (!response.ok) return imageUnavailableError()
 		const length = Number(response.headers.get('content-length') ?? '0')
 		if (length > IMAGE_SOURCE_MAX_BYTES) return { ok: false, code: 'IMAGE_TOO_LARGE' }
 		const blob = await response.blob()
@@ -535,7 +552,7 @@ async function fetchScaledDataUrl(
 		const dataUrl = await dataUrlFromBlob(await scaleImageBlob(blob))
 		return { ok: true, dataUrl }
 	} catch {
-		return { ok: false, code: 'IMAGE_UNAVAILABLE' }
+		return imageUnavailableError()
 	}
 }
 
@@ -810,7 +827,14 @@ async function handle(
 				request.dataUrl,
 				role,
 			)
-			if (loaded.ok) await suppressCurrentPageSelection(tabId)
+			if (loaded.ok) {
+				await setCaptureError(tabId, null)
+				await suppressCurrentPageSelection(tabId)
+			} else {
+				await setCaptureError(tabId, loaded.code)
+				flagTabBadge(tabId)
+				await openPopupOrBadge(tabId)
+			}
 			return loaded
 		}
 	}

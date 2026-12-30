@@ -196,6 +196,8 @@ const dict: Record<string, string> = {
 	'error.PENDING_NOT_FOUND': 'A seleção pendente expirou.',
 	'error.INVALID_KEY': 'A chave API não é válida.',
 	'error.IMAGE_UNAVAILABLE': 'Não foi possível carregar a imagem.',
+	'error.HOST_PERMISSION_MISSING':
+		'Não foi possível carregar a imagem. No Firefox, abra about:addons → Fact Spreader, mude para o separador "Permissões e dados" e selecione "Todos os sites".',
 	'error.IMAGE_TOO_LARGE': 'A imagem tem mais de 20 MB.',
 	'error.VIDEO_TOO_LARGE': 'O vídeo tem mais de 15 MB.',
 	'error.NO_VIDEO': 'Não foi encontrado nenhum vídeo nesta página.',

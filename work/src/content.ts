@@ -7,6 +7,7 @@ import {
 	selectedImageSrcs,
 	selectionSegments,
 } from './lib/capture/selection'
+import { canFetchImageInContent } from './lib/capture/imageFetch'
 import type { PageSelectionSegment } from './lib/model/types'
 
 const MAX_EDGE = 1600
@@ -38,7 +39,7 @@ export function getSelectionText(): string {
 
 async function imageToDataUrl(src: string): Promise<string | null> {
 	try {
-		const response = await fetch(src, { credentials: 'omit' })
+		const response = await fetch(src, { credentials: 'omit', redirect: 'error' })
 		if (!response.ok) return null
 		const blob = await response.blob()
 		const bitmap = await createImageBitmap(blob)
@@ -95,7 +96,8 @@ function pickClickHandler(event: MouseEvent): void {
 	hidePickHint()
 	document.removeEventListener('click', pickClickHandler, true)
 	void (async () => {
-		const dataUrl = src ? await imageToDataUrl(src) : null
+		const dataUrl =
+			src && canFetchImageInContent(src, location.href) ? await imageToDataUrl(src) : null
 		await chrome.runtime.sendMessage({
 			type: 'capture:imagePicked',
 			srcUrl: src,

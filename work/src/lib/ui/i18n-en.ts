@@ -193,6 +193,8 @@ const dict: Record<string, string> = {
 	'error.PENDING_NOT_FOUND': 'The pending selection has expired.',
 	'error.INVALID_KEY': 'The API key is invalid.',
 	'error.IMAGE_UNAVAILABLE': 'The image could not be loaded.',
+	'error.HOST_PERMISSION_MISSING':
+		'The image could not be loaded. In Firefox, open about:addons → Fact Spreader, switch to the "Permissions and Data" tab, and select "All websites".',
 	'error.IMAGE_TOO_LARGE': 'The image is larger than 20 MB.',
 	'error.VIDEO_TOO_LARGE': 'The video is larger than 15 MB.',
 	'error.NO_VIDEO': 'No video was found on this page.',

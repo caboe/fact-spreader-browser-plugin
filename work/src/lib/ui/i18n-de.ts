@@ -197,6 +197,8 @@ const dict: Record<string, string> = {
 	'error.PENDING_NOT_FOUND': 'Die ausstehende Auswahl ist abgelaufen.',
 	'error.INVALID_KEY': 'Der API-Schlüssel ist ungültig.',
 	'error.IMAGE_UNAVAILABLE': 'Das Bild konnte nicht geladen werden.',
+	'error.HOST_PERMISSION_MISSING':
+		'Das Bild konnte nicht geladen werden. Bitte in Firefox unter about:addons → Fact Spreader auf den Reiter „Berechtigungen und Daten“ wechseln und dort „Alle Webseiten“ auswählen.',
 	'error.IMAGE_TOO_LARGE': 'Das Bild ist größer als 20 MB.',
 	'error.VIDEO_TOO_LARGE': 'Das Video ist größer als 15 MB.',
 	'error.NO_VIDEO': 'Auf dieser Seite wurde kein Video gefunden.',

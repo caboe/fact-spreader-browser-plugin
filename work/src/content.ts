@@ -2,6 +2,7 @@
 
 import {
 	commonParentElement,
+	imageCandidateUrls,
 	reconcileSelectionImages,
 	segmentsFromNode,
 	selectedImageSrcs,
@@ -333,16 +334,9 @@ if (!globalScope.__factSpreaderContentLoaded) {
 							const live = (img.currentSrc || img.src || '').trim()
 							if (!/^https?:/i.test(live)) continue
 							if (!ranges.some((r) => r.intersectsNode(img))) continue
-							srcAliases.set(live, live)
-							const attr = img.getAttribute('src')
-							if (attr?.trim()) {
-								try {
-									srcAliases.set(new URL(attr.trim(), location.href).href, live)
-								} catch {
-									// ignore invalid src attribute
-								}
+							for (const url of imageCandidateUrls(img, location.href)) {
+								srcAliases.set(url, live)
 							}
-							if (img.src) srcAliases.set(img.src, live)
 						}
 					}
 					const { segments, imageSrcs } = reconcileSelectionImages(

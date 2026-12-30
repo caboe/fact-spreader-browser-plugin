@@ -81,6 +81,33 @@ export function imageUrlFromNode(node: MinimalNode, baseUrl: string): string | n
 }
 
 /**
+ * Returns every http(s) URL that imageUrlFromNode might resolve for this image
+ * (on a clone without currentSrc, or on the live element). Used to alias all
+ * fallback/srcset/data-src variants of one <img> to its single live URL.
+ */
+export function imageCandidateUrls(node: MinimalNode, baseUrl: string): string[] {
+	const out: string[] = []
+	const add = (url: string | null) => {
+		if (url && !out.includes(url)) out.push(url)
+	}
+	add(resolveHttpUrl(node.currentSrc || undefined, baseUrl))
+	const attrSrc = node.getAttribute?.('src') ?? null
+	if (attrSrc?.trim()) {
+		add(resolveHttpUrl(attrSrc, baseUrl))
+		if (node.src) add(resolveHttpUrl(node.src, baseUrl))
+	}
+	const srcset = node.getAttribute?.('srcset')
+	if (srcset) {
+		for (const entry of srcset.split(',')) {
+			const url = entry.trim().split(/\s+/)[0]
+			add(resolveHttpUrl(url, baseUrl))
+		}
+	}
+	add(resolveHttpUrl(node.getAttribute?.('data-src') ?? undefined, baseUrl))
+	return out
+}
+
+/**
  * Extracts ordered text and image segments from the selected page region in DOM
  * order, using cloneContents() so partial text boundaries are respected.
  */

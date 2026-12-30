@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
 	commonParentElement,
+	imageCandidateUrls,
 	segmentsFromNode,
 	reconcileSelectionImages,
 	selectedImageSrcs,
@@ -239,5 +240,44 @@ describe('selection text separators and image resolution (Sprint 2)', () => {
 			'https://cdn.example.com/second-current.jpg',
 		])
 		expect(reconciled.segments.filter((s) => s.type === 'image')).toHaveLength(2)
+	})
+
+	it('maps all srcset and data-src variants of one img to its single live image', () => {
+		const attrs: Record<string, string> = {
+			src: '',
+			srcset: 'https://cdn.example.com/img-400.jpg 400w, https://cdn.example.com/img-800.jpg 800w',
+			'data-src': 'https://cdn.example.com/lazy.jpg',
+		}
+		const liveImg = {
+			nodeType: 1,
+			tagName: 'IMG',
+			currentSrc: 'https://cdn.example.com/img-800.jpg',
+			src: '',
+			getAttribute: (name: string) => attrs[name] ?? null,
+		}
+		// Clone without currentSrc falls back to the first srcset candidate.
+		const clonedImg = { ...liveImg, currentSrc: '' }
+		const raw = selectionSegments(selectFrag(clonedImg) as never, 'https://example.com/')
+		expect(raw).toEqual([{ type: 'image', src: 'https://cdn.example.com/img-400.jpg' }])
+
+		const srcAliases = new Map<string, string>()
+		for (const url of imageCandidateUrls(liveImg, 'https://example.com/')) {
+			srcAliases.set(url, liveImg.currentSrc)
+		}
+		const reconciled = reconcileSelectionImages(raw, [liveImg.currentSrc], srcAliases)
+		expect(reconciled.imageSrcs).toEqual(['https://cdn.example.com/img-800.jpg'])
+		expect(reconciled.segments).toEqual([
+			{ type: 'image', src: 'https://cdn.example.com/img-800.jpg' },
+		])
+	})
+
+	it('does not alias a blank src attribute to the page url', () => {
+		const node = {
+			nodeType: 1,
+			currentSrc: '',
+			src: 'https://example.com/article',
+			getAttribute: (name: string) => (name === 'src' ? '' : null),
+		}
+		expect(imageCandidateUrls(node, 'https://example.com/article')).toEqual([])
 	})
 })

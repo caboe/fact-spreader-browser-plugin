@@ -32,6 +32,7 @@ bun run test:unit               # vitest run
 bun run test                    # pretest build (bun run build) + Playwright E2E
 bun run lint                    # prettier --check . && eslint . (all green)
 bun run lint:fix                # prettier --write . && eslint . --fix
+bun run release                 # check + Chrome & Firefox zips + Mozilla source zip
 bun run source:firefox          # build source-firefox-<date>.zip for Mozilla review
 ```
 

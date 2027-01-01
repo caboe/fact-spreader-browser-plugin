@@ -57,6 +57,10 @@ export interface TestEndpointRequest {
 	type: 'testEndpoint'
 	endpointDraft: unknown
 }
+export interface TestRagEndpointRequest {
+	type: 'testRagEndpoint'
+	ragDraft: unknown
+}
 export interface SaveSettingsRequest {
 	type: 'saveSettings'
 	key: LocalKey
@@ -114,6 +118,7 @@ export type UiRequest =
 	| SetResultSeenRequest
 	| ListModelsRequest
 	| TestEndpointRequest
+	| TestRagEndpointRequest
 	| SaveSettingsRequest
 	| UpdateDraftRequest
 
@@ -148,6 +153,7 @@ const TYPES = new Set<string>([
 	'setResultSeen',
 	'listModels',
 	'testEndpoint',
+	'testRagEndpoint',
 	'saveSettings',
 	'updateDraft',
 	'capture:getSelection',

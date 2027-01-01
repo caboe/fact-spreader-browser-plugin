@@ -120,6 +120,17 @@ const dict: Record<string, string> = {
 	'rag.duplicate': 'Ya existe un endpoint RAG con este nombre.',
 	'rag.empty': 'No hay endpoints RAG.',
 	'rag.deleteConfirm': '¿Eliminar este endpoint RAG?',
+	'rag.test': 'Probar endpoint RAG',
+	'rag.testOk': 'RAG respondió en {ms} ms ({chars} caracteres de contexto)',
+	'rag.testOkEmpty':
+		'RAG accesible ({ms} ms), pero no se devolvió contexto de texto (la consulta de prueba «test query» puede no encontrar pasajes).',
+	'rag.useEnabled': 'Usar endpoints RAG en la verificación',
+	'rag.useHint':
+		'Se consultan todos los endpoints RAG guardados aquí antes de cada comprobación y su contexto se añade a la solicitud.',
+	'rag.urlHint':
+		'URL completa de consulta del endpoint (…/query en LightRAG o Fact Spreader Server). La clave se envía como X-API-Key.',
+	'rag.corsHint':
+		'Si el servidor está en marcha, puede estar bloqueando el origen del navegador {origin} (CORS). Permite este origen en la configuración CORS del servidor y reinícialo.',
 	'privacy.title': 'Privacidad',
 	'privacy.body':
 		'Las claves API se guardan sin cifrar en el almacenamiento local del navegador. Las peticiones solo van al endpoint que configures. No hay telemetría ni registro de claves o contenidos.',

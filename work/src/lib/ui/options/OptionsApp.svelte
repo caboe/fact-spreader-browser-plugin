@@ -124,8 +124,15 @@
 		return saveSettings('defaults', next)
 	}
 
-	async function saveRag(next: FsRagEndpoints): Promise<boolean> {
-		return saveSettings('ragEndpoints', next)
+	async function saveRag(next: FsRagEndpoints, useRag: boolean): Promise<boolean> {
+		const currentDefaults = settings?.defaults
+		const ok = await saveSettings('ragEndpoints', next)
+		if (!ok || !currentDefaults) return ok
+		return saveSettings('defaults', {
+			...currentDefaults,
+			useRag,
+			ragEndpointIds: next.list.map((entry) => entry.id),
+		})
 	}
 
 	async function changeLanguage(value: string): Promise<void> {
@@ -271,7 +278,11 @@
 
 			<section id="rag" class="fs-card fs-section" aria-labelledby="rag-heading">
 				<h2 id="rag-heading">{t('rag.section')}</h2>
-				<RagList ragEndpoints={settings.ragEndpoints} onsave={saveRag} />
+				<RagList
+					ragEndpoints={settings.ragEndpoints}
+					useRag={settings.defaults.useRag}
+					onsave={saveRag}
+				/>
 			</section>
 
 			<section id="privacy" class="fs-card" aria-labelledby="privacy-heading">

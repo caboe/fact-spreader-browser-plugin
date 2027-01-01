@@ -18,6 +18,7 @@ import {
 import { deleteMedia, deleteMediaForTab, getMedia, putMedia } from './lib/storage/media'
 import { KEYS, isUiLanguage, newId } from './lib/model/schema'
 import { fetchModelList, findEndpointDraft, testEndpoint } from './lib/run/providers/models'
+import { findRagDraft, testRagEndpoint } from './lib/run/rag'
 import { IMAGE_SOURCE_MAX_BYTES } from './lib/capture/video'
 import { imageDownloadFailureCode, isFirefoxUserAgent } from './lib/capture/imageFetch'
 import { initLocaleSync, resolveUiLocale, translate } from './lib/ui/i18n'
@@ -780,6 +781,11 @@ async function handle(
 				maxTokens: draft.maxTokens,
 				rolePlacement: draft.rolePlacement ?? 'system',
 			})
+		}
+		case 'testRagEndpoint': {
+			const draft = findRagDraft(request.ragDraft)
+			if (!draft) return { ok: false, code: 'BAD_RESPONSE' } satisfies ApiError
+			return testRagEndpoint(draft)
 		}
 		case 'capture:getSelection':
 		case 'capture:startImagePick':

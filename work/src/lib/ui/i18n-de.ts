@@ -118,6 +118,17 @@ const dict: Record<string, string> = {
 	'rag.duplicate': 'Ein RAG-Endpunkt mit diesem Namen existiert bereits.',
 	'rag.empty': 'Keine RAG-Endpunkte.',
 	'rag.deleteConfirm': 'Diesen RAG-Endpunkt löschen?',
+	'rag.test': 'RAG-Endpunkt testen',
+	'rag.testOk': 'RAG hat in {ms} ms geantwortet ({chars} Zeichen Kontext)',
+	'rag.testOkEmpty':
+		'RAG erreichbar ({ms} ms), aber kein Textkontext zurückgegeben (die Testanfrage „test query“ fand eventuell keine Treffer).',
+	'rag.useEnabled': 'RAG-Endpunkte beim Fact-Check verwenden',
+	'rag.useHint':
+		'Alle hier gespeicherten RAG-Endpunkte werden vor jeder Prüfung abgefragt und ihr Kontext in die Anfrage aufgenommen.',
+	'rag.urlHint':
+		'Vollständige Query-URL des Endpunkts (…/query bei LightRAG oder Fact Spreader Server). Der Schlüssel wird als X-API-Key gesendet.',
+	'rag.corsHint':
+		'Falls der Server läuft, blockiert er möglicherweise den Browser-Origin {origin} (CORS). Erlaube diesen Origin in den CORS-Einstellungen des RAG-Servers und starte ihn neu.',
 	'privacy.title': 'Datenschutz',
 	'privacy.body':
 		'API-Schlüssel werden unverschlüsselt im lokalen Browserspeicher abgelegt. Anfragen gehen nur an den von dir gewählten Endpunkt. Es gibt keine Telemetrie und kein Protokollieren von Schlüsseln oder Inhalten.',

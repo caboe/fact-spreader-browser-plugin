@@ -120,6 +120,17 @@ const dict: Record<string, string> = {
 	'rag.duplicate': 'Un point de terminaison RAG porte déjà ce nom.',
 	'rag.empty': 'Aucun point de terminaison RAG.',
 	'rag.deleteConfirm': 'Supprimer ce point de terminaison RAG ?',
+	'rag.test': 'Tester le point de terminaison RAG',
+	'rag.testOk': 'RAG a répondu en {ms} ms ({chars} caractères de contexte)',
+	'rag.testOkEmpty':
+		'RAG accessible ({ms} ms), mais aucun contexte textuel renvoyé (la requête de test « test query » ne trouve peut-être aucun passage).',
+	'rag.useEnabled': 'Utiliser les points de terminaison RAG lors de la vérification',
+	'rag.useHint':
+		'Tous les points de terminaison RAG enregistrés ici sont interrogés avant chaque vérification et leur contexte est ajouté à la requête.',
+	'rag.urlHint':
+		'URL complète de requête du point de terminaison (…/query pour LightRAG ou Fact Spreader Server). La clé est envoyée en X-API-Key.',
+	'rag.corsHint':
+		'Si le serveur est en marche, il bloque peut-être l’origine du navigateur {origin} (CORS). Autorisez cette origine dans la configuration CORS du serveur et redémarrez-le.',
 	'privacy.title': 'Confidentialité',
 	'privacy.body':
 		'Les clés API sont stockées non chiffrées dans le stockage local du navigateur. Les requêtes ne vont qu’au point de terminaison que vous avez configuré. Aucune télémétrie, aucun journal des clés ou du contenu.',

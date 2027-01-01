@@ -510,3 +510,154 @@ test('saving one role does not discard unsaved edits in other role editors (no k
 		await context.close()
 	}
 })
+
+test('RAG test button checks connectivity and saved RAG endpoints are queried on fact check without ragEndpointIds preset', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto('chrome-extension://' + extensionId + '/options.html')
+		const endpoint = h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions' })
+		await h.saveEndpoint(page, endpoint)
+
+		await page.click('[data-testid="rag-add"]')
+		const card = page.locator('[data-testid="rag-card"]').nth(0)
+		await card.locator('input').nth(0).fill('Wissen')
+		await card
+			.locator('input')
+			.nth(1)
+			.fill(provider.baseUrl + '/rag/missing')
+		await page.locator('[data-testid="rag-test"]').first().click()
+		const testResult = page.locator('[data-testid="rag-test-result"]').first()
+		await expect(testResult).toContainText('404')
+
+		await card
+			.locator('input')
+			.nth(1)
+			.fill(provider.baseUrl + '/rag/query')
+		await page.locator('[data-testid="rag-test"]').first().click()
+		await expect(testResult).toContainText('ms')
+		expect(provider.countRequests('/rag/query')).toBe(1)
+
+		// Pre-fill defaults with empty ragEndpointIds to prove the run uses the saved list.
+		await h.saveDefaults(page, { useRag: true, ragEndpointIds: [] })
+		await page.click('[data-testid="rag-save"]')
+		await expect
+			.poll(async () => {
+				const s = await settingsOf(worker)
+				return (s.settings['fs:defaults'] as { ragEndpointIds: string[] }).ragEndpointIds.length
+			})
+			.toBe(1)
+
+		const article = await context.newPage()
+		await article.goto(provider.baseUrl + '/test-page')
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		await h.send(page, {
+			type: 'updateDraft',
+			tabId,
+			patch: { input: { kind: 'text', text: 'Welche Erde?', source: 'typed', edited: true } },
+		})
+		await h.send(page, { type: 'startRun', tabId })
+		const result = await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
+		expect(result.state).toBe('FINISHED')
+		expect(provider.countRequests('/rag/query')).toBeGreaterThanOrEqual(2)
+		const chatCall = provider.requests.filter((r) => r.url === '/v1/chat/completions').pop()
+		expect(chatCall?.body).toContain('RAG-Zusatzkontext')
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})
+
+test('Fact Spreader Server /query endpoint works with the same uniform LightRAG RAG path (X-API-Key)', async () => {
+	const provider = new FakeProvider()
+	await provider.start()
+	const forbidden = () =>
+		provider.routes.set('/query', (_req, res) => {
+			res.writeHead(403, {
+				'content-type': 'application/problem+json',
+				'access-control-allow-origin': '*',
+				'access-control-allow-headers': '*',
+			})
+			res.end(
+				JSON.stringify({
+					title: 'Permission denied',
+					status: 403,
+					detail: 'The credential needs search:use.',
+					code: 'permission_denied',
+				}),
+			)
+		})
+	const allowed = () =>
+		provider.routes.set('/query', (_req, res) => {
+			res.writeHead(200, {
+				'content-type': 'application/json',
+				'access-control-allow-origin': '*',
+			})
+			res.end(
+				JSON.stringify({
+					response: 'Quelle A | FS-RETRIEVAL-PASSAGE-XYZ',
+				}),
+			)
+		})
+	forbidden()
+
+	const { context, worker, extensionId } = await h.launchExtension()
+	try {
+		const page = await context.newPage()
+		await page.goto('chrome-extension://' + extensionId + '/options.html')
+		await h.saveEndpoint(page, h.makeEndpoint({ url: provider.baseUrl + '/v1/chat/completions' }))
+
+		await page.click('[data-testid="rag-add"]')
+		const card = page.locator('[data-testid="rag-card"]').nth(0)
+		await card.locator('input').nth(0).fill('Server')
+		await card
+			.locator('input')
+			.nth(1)
+			.fill(provider.baseUrl + '/query')
+		await card.locator('input').nth(2).fill('fc_live_e2e_token')
+		await card.locator('[data-testid="rag-test"]').click()
+		const testResult = card.locator('[data-testid="rag-test-result"]')
+		await expect(testResult).toContainText('403')
+		await expect(testResult).toContainText('The credential needs search:use.')
+
+		allowed()
+		await card.locator('[data-testid="rag-test"]').click()
+		await expect(testResult).toContainText('ms')
+		const queryRequests = provider.requests.filter((r) => r.url === '/query')
+		expect(queryRequests.length).toBe(2)
+		expect(queryRequests[1].headers['x-api-key']).toBe('fc_live_e2e_token')
+		expect(queryRequests[1].headers['authorization']).toBeUndefined()
+
+		await page.click('[data-testid="rag-save"]')
+		await expect
+			.poll(async () => {
+				const s = await settingsOf(worker)
+				return (s.settings['fs:ragEndpoints'] as { list: unknown[] }).list.length
+			})
+			.toBe(1)
+
+		const article = await context.newPage()
+		await article.goto(provider.baseUrl + '/test-page')
+		const tabId = await h.getTabId(worker, provider.baseUrl)
+		await h.send(page, {
+			type: 'updateDraft',
+			tabId,
+			patch: {
+				input: { kind: 'text', text: 'Steigen die Mieten?', source: 'typed', edited: true },
+			},
+		})
+		await h.send(page, { type: 'startRun', tabId })
+		const result = await h.waitForRunState(worker, tabId, ['FINISHED', 'ERROR'])
+		expect(result.state).toBe('FINISHED')
+		const afterRun = provider.requests.filter((r) => r.url === '/query')
+		expect(afterRun.length).toBe(3)
+		expect(afterRun[2].headers['x-api-key']).toBe('fc_live_e2e_token')
+		const chatCall = provider.requests.filter((r) => r.url === '/v1/chat/completions').pop()
+		expect(chatCall?.body).toContain('FS-RETRIEVAL-PASSAGE-XYZ')
+	} finally {
+		await context.close()
+		await provider.stop()
+	}
+})

@@ -36,6 +36,7 @@ import {
 	findRole,
 } from '../prompt/getSystemRole'
 import { DEFAULT_ROLE_ID, type LocalKey } from '../model/schema'
+import { RAG_TIMEOUT_MS, extractRagText, ragRequestInit } from './rag'
 
 export interface CoordinatorMedia {
 	dataUrl: string
@@ -94,7 +95,7 @@ interface PreparedRun {
 }
 
 export const MAX_CONTEXT_IMAGES = 4
-export const RAG_TIMEOUT_MS = 15_000
+export { RAG_TIMEOUT_MS, extractRagText }
 
 export function contextImageIds(context: DraftContext | null | undefined): string[] {
 	return context?.mediaIds?.length ? context.mediaIds : []
@@ -474,7 +475,7 @@ export class Coordinator {
 			)
 			let userText = effective.text
 
-			const useRag = settings.defaults.useRag && settings.defaults.ragEndpointIds.length > 0
+			const useRag = settings.defaults.useRag && settings.ragEndpoints.list.length > 0
 			let ragPrefix = ''
 			if (useRag && userText.trim().length >= 3) {
 				await this.writeState(current, 'FETCHING_RAG')
@@ -648,21 +649,12 @@ export class Coordinator {
 	): Promise<{ context: string; warnings: string[] }> {
 		const warnings: string[] = []
 		const contexts: string[] = []
-		for (const id of settings.defaults.ragEndpointIds) {
+		for (const endpoint of settings.ragEndpoints.list) {
 			if (runSignal.aborted) throw new DOMException('Aborted', 'AbortError')
-			const endpoint = settings.ragEndpoints.list.find((entry) => entry.id === id)
-			if (!endpoint) continue
+			if (!endpoint.url.trim()) continue
 			try {
 				const signal = AbortSignal.any([runSignal, AbortSignal.timeout(RAG_TIMEOUT_MS)])
-				const response = await this.fetchImpl(endpoint.url, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json', 'X-API-Key': endpoint.apiKey },
-					body: JSON.stringify({ query, mode: endpoint.mode, top_k: endpoint.top_k }),
-					redirect: 'error',
-					credentials: 'omit',
-					cache: 'no-store',
-					signal,
-				})
+				const response = await this.fetchImpl(endpoint.url, ragRequestInit(endpoint, query, signal))
 				if (runSignal.aborted) throw new DOMException('Aborted', 'AbortError')
 				if (!response.ok) {
 					warnings.push('RAG ' + endpoint.title + ': HTTP ' + response.status)
@@ -1110,28 +1102,6 @@ export class Coordinator {
 		current.heartbeatTimer = null
 		if (this.current === current) this.current = null
 	}
-}
-
-export function extractRagText(data: unknown): string {
-	if (typeof data === 'string') return data
-	if (!isRecord(data)) return ''
-	const strings: string[] = []
-	const visit = (value: unknown): void => {
-		if (typeof value === 'string') {
-			strings.push(value)
-			return
-		}
-		if (Array.isArray(value)) {
-			value.forEach(visit)
-			return
-		}
-		if (isRecord(value)) Object.values(value).forEach(visit)
-	}
-	for (const key of ['response', 'context', 'answer', 'result', 'data', 'contexts']) {
-		if (data[key] !== undefined) visit(data[key])
-	}
-	if (strings.length === 0) visit(data)
-	return strings.join('\n').slice(0, 20000)
 }
 
 export function isApiError(value: unknown): value is ApiError {
